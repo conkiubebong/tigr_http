@@ -12,10 +12,10 @@ compressible, the response is not already encoded, not partial (206) and has no
 Import this module only in programs that install tigr-compression (it needs tigr-deflate and
 tigr-bytesutil too). Note for long-running servers: tigr-deflate 0.2.0 and tigr-compression 0.2.0 do not
 pass ``daomai --strict`` (list operators, E0406); the compiler then treats every ``list[int]`` of the
-whole program as shared and the native runtime never frees it. See the README, "Compression".
+whole program as shared and the native runtime never frees it. See docs/compression.md.
 """
 
-from compression_stream import gzip_encoder, gzip_decoder, GzipEncoder, GzipDecoder
+from compression.compression_stream import gzip_encoder, gzip_decoder, GzipEncoder, GzipDecoder
 from tigr_http.message import Request, Response
 from tigr_http.negotiate import accepts_encoding, compressible_type
 from tigr_http._bytes import append_bytes

@@ -1,5 +1,5 @@
 """Throughput of the HTTP parser. Build and run natively:
-daomai build tests/bench_parse.tg --path . --release -o bench && ./bench"""
+daomai build tests/benchmarks/bench_parse.tg --path . --release -o bench && ./bench"""
 
 import time
 from tigr_http.message import Limits, Request

@@ -5,7 +5,7 @@ This layer is a thin shell over the byte-based core (``parser``, ``oneshot``,
 ``tigr_http.message`` and the connection classes in ``tigr_http.conn``: those
 carry binary bodies and several header lines of one name.
 
-What changed from v0.1.x (see the README, "Breaking changes"): bodies may
+What changed from v0.1.x (see docs/changes-0.3.md): bodies may
 contain any bytes (including blank lines), Content-Length counts bytes and not
 characters, repeated header names are accepted (the dict holds the joined
 value), chunked bodies are decoded, and the raw bytes stay available in

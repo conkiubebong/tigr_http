@@ -37,7 +37,7 @@ instead of using them: ciphertext read from a socket is kept for ``take_cipher_i
 (announced by ``SE_CIPHER``), plain bytes go in with ``feed_plain``, the HTTP output
 waits in ``take_plain_out`` (announced by ``SE_PLAIN``) and the bytes to write to the
 socket go in with ``queue_cipher_out``. A TLS engine (tigr-tls ``Connection``) sits
-between the two in a few lines; see ``tigr_http.tls_glue``. The core never imports TLS.
+between the two in a few lines. The core never imports TLS.
 """
 
 from tigr_net import Conn, Listener, Poller, listen, now_ms, err_name

@@ -5,7 +5,7 @@ A parse of an incomplete message reports ``PARTIAL`` so the caller can feed more
 bytes. The rules follow RFC 9112 and are checked against Rust ``httparse`` and
 Go ``net/http`` with golden vectors (see ``tests/golden``).
 
-Decisions where the references differ are listed in the README ("Design").
+Decisions where the references differ are listed in docs/architecture.md and docs/multipart.md.
 """
 
 from tigr_http.headers import Headers

@@ -6,7 +6,7 @@ Public API and dependency map for **tigr-http**, checked against its package exp
 
 ## Capabilities
 
-See [README.md](README.md#capabilities) for the task table. Imports: `tigr_http` and its submodules.
+See [docs/README.md](docs/README.md) for the documentation by task. Imports: `tigr_http` and its submodules.
 
 Dependencies by layer (nothing is imported unless you import the submodule):
 

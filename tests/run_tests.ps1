@@ -1,11 +1,13 @@
 # Run every test of tigr-http from a clean checkout.
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests/run_tests.ps1 [-Daomai PATH] [-Linux] [-Interop] [-Net PATH]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests/run_tests.ps1 [-Daomai PATH] [-Linux] [-Interop] [-Net PATH] [-Compression PATH] [-Deflate PATH]
 #
 # Interpreter runs (all strict where the module allows it): core, handler, golden (httparse and Go), fuzz,
 # the 0.3 goldens (serve = Go http.ServeContent, multipart = Go mime/multipart, params = Go mime.ParseMediaType)
-# and the optional modules (gzip, cookies; they need tigr-compression and tigr-cookie, installed into a
-# temporary project with `daomai install`, network needed once). Native Windows builds of the same programs plus
+# and the optional modules (gzip, cookies). gzip builds against the tigr-compression and tigr-deflate
+# checkouts (-Compression, -Deflate; default ..\tigr-compression and ..\tigr-deflate): it needs their folder
+# layouts, newer than the v0.2.0 releases. tigr-cookie and the other dependencies are installed into a temporary
+# project with `daomai install`, network needed once. Native Windows builds of the same programs plus
 # the loopback socket pair. -Linux also cross-builds the Linux-safe programs and runs them in WSL (Debian).
 # -Interop runs tests/interop/run_interop.ps1: the tigr-http server and client against the Go net/http client
 # and server as oracle, with 100 MB transfers (needs go; -Linux adds the WSL run).
@@ -13,7 +15,9 @@ param(
     [string]$Daomai = "",
     [switch]$Linux,
     [switch]$Interop,
-    [string]$Net = ""
+    [string]$Net = "",
+    [string]$Compression = "",
+    [string]$Deflate = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,6 +30,10 @@ if ($Daomai -eq "") {
 $work = Join-Path ([IO.Path]::GetTempPath()) ("tigr-http-tests-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force $work | Out-Null
 $failed = 0
+if ($Compression -eq "") { $Compression = Join-Path (Split-Path -Parent $root) "tigr-compression" }
+if (-not (Test-Path (Join-Path $Compression "compression\compression_stream.tg"))) { throw "tigr-compression checkout not found at $Compression : pass -Compression PATH" }
+if ($Deflate -eq "") { $Deflate = Join-Path (Split-Path -Parent $root) "tigr-deflate" }
+if (-not (Test-Path (Join-Path $Deflate "deflate\deflate_encoder.tg"))) { throw "tigr-deflate checkout not found at $Deflate : pass -Deflate PATH" }
 
 function Run-Step([string]$name, [scriptblock]$body) {
     $global:LASTEXITCODE = 0
@@ -45,13 +53,13 @@ function Run-Step([string]$name, [scriptblock]$body) {
 $env0 = Join-Path $work "env"
 New-Item -ItemType Directory -Force $env0 | Out-Null
 Push-Location $env0
-foreach ($m in "tigr-bytesutil-0.1.5", "tigr-base64-0.1.5", "tigr-deflate-0.2.0", "tigr-compression-0.2.0", "tigr-url-0.2.0", "tigr-cookie-0.1.0", "tigr-checksums-0.2.0") {
+foreach ($m in "tigr-bytesutil-0.1.5", "tigr-base64-0.1.5", "tigr-url-0.2.0", "tigr-cookie-0.1.0", "tigr-checksums-0.2.0") {
     & $Daomai install $m | Out-Null
     if ($LASTEXITCODE -ne 0) { Write-Host "FAIL  daomai install $m"; $failed++ }
 }
 Pop-Location
 $mods = Join-Path $env0 "modules"
-$opt = @("--path", "$mods\tigr-compression", "--path", "$mods\tigr-deflate", "--path", "$mods\tigr-bytesutil", "--path", "$mods\tigr-bytesutil\bytes_utils\exports", "--path", "$mods\tigr-base64", "--path", "$mods\tigr-checksums", "--path", "$mods\tigr-cookie", "--path", "$mods\tigr-url")
+$opt = @("--path", $Compression, "--path", $Deflate, "--path", "$mods\tigr-bytesutil", "--path", "$mods\tigr-bytesutil\bytes_utils\exports", "--path", "$mods\tigr-base64", "--path", "$mods\tigr-checksums", "--path", "$mods\tigr-cookie", "--path", "$mods\tigr-url")
 
 # interpreter
 foreach ($t in "core_test", "handler_test", "golden_test", "fuzz_test", "golden_serve", "golden_multipart", "golden_params") {
@@ -69,7 +77,7 @@ foreach ($t in "core_test", "golden_serve", "golden_multipart", "golden_params",
 # tigr-deflate and tigr-compression do not pass --strict themselves (compiler gap 1): only findings in this module count
 Run-Step "strict test_optional (findings in tigr_http/ and tests/ only)" {
     $o = & $Daomai build --strict --path . @opt "tests/test_optional.tg" -o "$work\strict_opt.exe" 2>&1 | Out-String
-    $mine = ($o -split "`n" | Where-Object { $_ -match "tigr_http[/\\]|^tests[/\\]" })
+    $mine = ($o -split "`n" | Where-Object { $_ -match "tigr_http[/\\]|^tests[/\\]|: module .* not found" })
     if ($mine) { Write-Host ($mine -join "`n"); $global:LASTEXITCODE = 1 } else { Write-Host "no findings in tigr_http/"; $global:LASTEXITCODE = 0 }
 }
 

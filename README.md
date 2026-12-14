@@ -1,98 +1,53 @@
 # tigr-http
 
-HTTP/1.1 client and server for Tigr. Includes sans-IO parsing and serialization, a handler/mux server API, a client session, multipart, SSE, WebSocket upgrade, static file serving, and JSON helpers.
+HTTP/1.1 for Tigr: a sans-IO parser and connection state machines with byte bodies, a server and a client over tigr-net with streaming bodies, multipart/form-data, ranges and conditional requests, static files, gzip, cookies and routing.
 
 ## Install
 
-```
+```sh
 daomai install tigr-http
+daomai install tigr-net     # needed by the socket server and client
 ```
 
-## Quick start
+`daomai install` does not install dependencies. See [installation](tigr_http/docs/installation.md) for what each import needs.
+
+## Quick example
+
+A server on `http://127.0.0.1:8080`. It needs tigr-net and a native build (`daomai build`); sockets of tigr-net do not work under `daomai run`.
 
 ```tigr
-from tigr_http.stream import fetch, post, FetchResult
-from tigr_http.message import Limits, text_response
-from tigr_http.server import Handler, Mux, Session
-from tigr_http.transport import serve_routed_n
+from tigr_http.netserver import ServerConfig, HttpServer, ServerEvent, http_listen, SE_REQUEST
+from tigr_http.message import text_response
 
-# GET request
-limits: Limits = Limits()
-result: FetchResult = fetch("http://127.0.0.1:8080/hello", limits)
-if result.ok:
-    print(str(result.response.status))
-
-# POST request
-body: list[int] = [104, 105]
-result2: FetchResult = post("http://127.0.0.1:8080/data", "text/plain", body, limits)
-
-# Simple server
-class HelloHandler(Handler):
-    def serve(self, req: Request) -> Response:
-        return text_response(200, "hello\n")
-
-mux: Mux = Mux()
-mux.get("/hello", HelloHandler())
-serve_routed_n("127.0.0.1", 8080, mux, 10)
+cfg: ServerConfig = ServerConfig()
+srv: HttpServer = http_listen("127.0.0.1:8080", cfg)
+while srv.ok():
+    ev: ServerEvent = srv.poll(100)
+    if ev.kind == SE_REQUEST:
+        srv.respond(ev.conn_id, text_response(200, "hello\n"))
 ```
 
-## API
+## Imports
 
-### Client
+All imports are under `tigr_http`.
 
-- `fetch(url: str, limits: Limits) -> FetchResult` — GET `url` (`http://` only); returns a `FetchResult`.
-- `post(url: str, content_type: str, body: list[int], limits: Limits) -> FetchResult` — POST `body` to `url`.
-- `do_request(url: str, req: Request, limits: Limits) -> FetchResult` — Send an arbitrary `Request`.
-- `split_url(url: str) -> Target` — Parse an `http://` or `https://` URL into `Target`.
+| Import | What it is | Documentation |
+| --- | --- | --- |
+| `tigr_http` | package: messages, connections, pull session, client session, router, JSON, `str` API, built-in `net` helpers | [protocol core](tigr_http/docs/protocol.md) |
+| `tigr_http.netserver` | server over tigr-net | [server](tigr_http/docs/server.md) |
+| `tigr_http.netclient` | client over tigr-net | [client](tigr_http/docs/client.md) |
+| `tigr_http.router`, `.server`, `.streams` | routing and handler classes | [routing and handlers](tigr_http/docs/routing.md) |
+| `tigr_http.multipart` | multipart reader and writer | [multipart](tigr_http/docs/multipart.md) |
+| `tigr_http.serve`, `.static_windows`, `.static_linux`, `.mimetypes` | ranges, conditional requests, static files | [content and static files](tigr_http/docs/content.md) |
+| `tigr_http.gzip`, `.negotiate` | compression | [compression](tigr_http/docs/compression.md) |
+| `tigr_http.cookies` | cookies | [cookies](tigr_http/docs/cookies.md) |
 
-### `FetchResult`
-- `ok: bool` — `True` on success.
-- `error: str` — Error tag when `ok` is `False`.
-- `response: Response` — The HTTP response.
+Verified targets: windows-x64 and linux-x64, with the exceptions listed in [platforms](tigr_http/docs/platforms.md).
 
-### Server
+## Documentation
 
-- `Handler` — Base class. Override `serve(req: Request) -> Response`.
-- `Mux(Handler)` — Route by method and path pattern.
-  - `get(pattern: str, handler: Handler) -> bool`
-  - `post(pattern: str, handler: Handler) -> bool`
-  - `put(pattern: str, handler: Handler) -> bool`
-  - `delete(pattern: str, handler: Handler) -> bool`
-  - `handle(method: str, pattern: str, handler: Handler) -> bool`
-- `serve_routed_once(host: str, port: int, mux: Mux) -> None` — Accept and serve one request.
-- `serve_routed_n(host: str, port: int, mux: Mux, n: int) -> None` — Serve `n` requests.
-
-### Messages
-
-- `Request` — HTTP request. Fields: `method`, `path`, `version`, `headers`, `body`.
-- `Response` — HTTP response. Fields: `status`, `headers`, `body`.
-- `text_response(status: int, body: str) -> Response` — Build a plain-text response.
-- `bytes_response(status: int, body: list[int]) -> Response` — Build a binary response.
-
-### `Headers`
-- `get(name: str) -> str`
-- `set(name: str, value: str) -> None`
-- `add(name: str, value: str) -> None`
-
-### `Router`
-Path-pattern router used by `Mux`. Literal paths beat parameters; parameters beat wildcards.
-
-### JSON helpers
-
-- `json_object(fields: list[JsonField]) -> str`
-- `json_array(items: list[str]) -> str`
-- `json_string(s: str) -> str`
-- `json_int(n: int) -> str`
-- `json_bool(b: bool) -> str`
-- `json_null() -> str`
-
-## Platform support
-
-| Platform | Status |
-|----------|--------|
-| Windows x64 | ✅ |
-| Linux x64 | ✅ |
-| Android ARM64 | ✅ |
+Start at the [documentation index](tigr_http/docs/README.md). The signatures are in [MODULE_MAP.md](tigr_http/MODULE_MAP.md).
 
 ## License
-MIT or Apache-2.0 — see LICENSE files.
+
+MIT, see [LICENSE](tigr_http/LICENSE). Notices for the reference projects are in [LICENSE-UPSTREAM](tigr_http/LICENSE-UPSTREAM).

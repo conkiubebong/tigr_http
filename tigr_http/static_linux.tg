@@ -6,7 +6,7 @@
 Both answer with ``plan_content``: ``Last-Modified`` and a strong ``ETag`` from the size
 and modification time, ``If-None-Match`` / ``If-Modified-Since`` (304), ``If-Match``,
 ``If-Unmodified-Since``, ``Range`` and ``If-Range`` (206, several ranges as
-``multipart/byteranges``, 416), ``HEAD``, and the type from the extension (tigr-mime).
+``multipart/byteranges``, 416), ``HEAD``, and the type from the extension (``tigr_http.mimetypes``).
 A sibling ``name.gz`` is sent instead when the client accepts gzip (``Content-Encoding``,
 ``Vary``). Directories answer ``index.html`` or 404 (no listing). A path is cleaned with
 ``clean_url_path`` so it cannot leave the root.
