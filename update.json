@@ -1,7 +1,7 @@
 {
   "name": "tigr_http",
   "description": "HTTP/1.1 for Tigr: sans-IO parser and serializer, streaming bodies, multipart/form-data, ranges and conditional requests, a tigr-net server and client with limits and graceful shutdown, static files, gzip, cookies, routing, handlers.",
-  "latest": "v0.3.0",
+  "latest": "v0.4.0",
   "versions": {
     "v0.1.22": {
       "url": "https://github.com/conkiubebong/tigr-http/releases/download/v0.1.22/tigr-http-v0.1.22.zip",
@@ -25,13 +25,23 @@
         "tigr-compression": "v0.2.0",
         "tigr-cookie": "v0.1.0"
       }
+    },
+    "v0.4.0": {
+      "url": "https://github.com/conkiubebong/tigr_http/releases/download/v0.4.0/tigr_http-v0.4.0.zip",
+      "sha256": "c47f9f2d67847298b76090dea44535917fe8237d5d48635066fc66fe329b7f1c",
+      "date": "2026-12-15",
+      "dependencies": {
+        "tigr_compression": "v0.3.0",
+        "tigr_cookie": "v0.2.0",
+        "tigr_fs": "v0.2.0",
+        "tigr_net": "v0.3.0"
+      }
     }
   },
   "imports": [
     "tigr_http"
   ],
   "verified_targets": [
-    "windows-x64",
-    "linux-x64"
+    "windows-x64"
   ]
 }
