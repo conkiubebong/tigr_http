@@ -1,5 +1,5 @@
 {
-  "name": "tigr-http",
+  "name": "tigr_http",
   "description": "HTTP/1.1 for Tigr: sans-IO parser and serializer, streaming bodies, multipart/form-data, ranges and conditional requests, a tigr-net server and client with limits and graceful shutdown, static files, gzip, cookies, routing, handlers.",
   "latest": "v0.3.0",
   "versions": {

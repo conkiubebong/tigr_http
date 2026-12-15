@@ -35,7 +35,7 @@ With the [server](server.md), `srv.serve_bytes(id, req, data, content_type, modt
 
 ## Static files
 
-`tigr_http.static_windows` and `tigr_http.static_linux` serve files over tigr-fs; see [installation](installation.md). Import the one for your target.
+`tigr_http.static_windows` and `tigr_http.static_linux` serve files over tigr_fs; see [installation](installation.md). Import the one for your target.
 
 - `serve_file(srv, id, req, path, content_type="")` answers with one file. Methods other than `GET` and `HEAD` get 405.
 - `serve_static(srv, id, req, root, url_path, content_type="")` serves a document root. A directory serves its `index.html` or 404; there is no listing.
@@ -58,4 +58,4 @@ while srv.ok():
 
 `clean_url_path` decodes `%XX`, resolves `.` and `..` so the path cannot leave the root, and returns `"?"` for a bad escape, NUL, backslash or colon (answered with 400).
 
-The content type comes from the extension table in `tigr_http.mimetypes` (`guess_type`, `guess_type_or_octet_stream`, `extension_of`). The table holds common types only; pass `content_type` for others, for example from tigr-mime. An unknown extension gives `application/octet-stream`, content is not sniffed, and a file that changes while it is sent is not detected.
+The content type comes from the extension table in `tigr_http.mimetypes` (`guess_type`, `guess_type_or_octet_stream`, `extension_of`). The table holds common types only; pass `content_type` for others, for example from tigr_mime. An unknown extension gives `application/octet-stream`, content is not sniffed, and a file that changes while it is sent is not detected.

@@ -1,6 +1,6 @@
 # Cookies
 
-`tigr_http.cookies` uses tigr-cookie; see [installation](installation.md). It reads no clock: `now` is Unix seconds that you pass in.
+`tigr_http.cookies` uses tigr_cookie; see [installation](installation.md). It reads no clock: `now` is Unix seconds that you pass in.
 
 - Server: `request_cookies(req)`, `request_cookie(req, name)`, `set_cookie(resp, cookie)`, `delete_cookie(resp, name, path="/")`.
 - Client: `response_cookies(resp)`, `jar_apply(jar, url, req, now)`, `jar_store(jar, url, resp, now)`.

@@ -2,7 +2,7 @@
 
 ## Sans-IO core, thin adapters
 
-`ServerConn` and `ClientConn` are state machines fed with bytes that report events. `netserver` and `netclient` are the tigr-net adapters; they are plain functions and concrete classes with no virtual calls and no module variables, so they build for linux-x64, where `Handler` hierarchies do not. One loop serves any number of connections. A connection waiting for its answer is not read ahead beyond `max_input_buffered`, and `can_send` stops an answer from being produced beyond `max_output_pending`.
+`ServerConn` and `ClientConn` are state machines fed with bytes that report events. `netserver` and `netclient` are the tigr_net adapters; they are plain functions and concrete classes with no virtual calls and no module variables, so they build for linux-x64, where `Handler` hierarchies do not. One loop serves any number of connections. A connection waiting for its answer is not read ahead beyond `max_input_buffered`, and `can_send` stops an answer from being produced beyond `max_output_pending`.
 
 ```mermaid
 flowchart LR

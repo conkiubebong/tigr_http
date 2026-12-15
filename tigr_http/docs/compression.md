@@ -2,7 +2,7 @@
 
 ## Version requirement
 
-`tigr_http.gzip` imports `compression.compression_stream`. That needs the `compression/` folder layout of tigr-compression, which is newer than its v0.2.0 release, and a tigr-deflate that provides `deflate.deflate_encoder`, which its v0.2.0 release does not under that name. Until newer releases exist, pass checkouts of both repositories with `--path`. The released tigr-http v0.3.0 is built for the v0.2.0 releases.
+`tigr_http.gzip` imports `compression.compression_stream`. That needs the `compression/` folder layout of tigr_compression, which is newer than its v0.2.0 release, and a tigr_deflate that provides `deflate.deflate_encoder`, which its v0.2.0 release does not under that name. Until newer releases exist, pass checkouts of both repositories with `--path`. The released tigr_http v0.3.0 is built for the v0.2.0 releases.
 
 The other dependencies are listed in [installation](installation.md).
 

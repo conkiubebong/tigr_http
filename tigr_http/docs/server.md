@@ -1,6 +1,6 @@
 # Server
 
-`tigr_http.netserver` serves many connections in one loop over tigr-net. Build natively with `daomai build`; see [installation](installation.md).
+`tigr_http.netserver` serves many connections in one loop over tigr_net. Build natively with `daomai build`; see [installation](installation.md).
 
 You call `srv.poll(timeout_ms)` repeatedly. All socket I/O happens inside it, and each call returns one event. `ev.conn_id` names the connection.
 

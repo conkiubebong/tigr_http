@@ -1,6 +1,6 @@
 # Module map
 
-Public API and dependency map for **tigr-http**, checked against its package exports.
+Public API and dependency map for **tigr_http**, checked against its package exports.
 
 - Distribution/import identifiers: `tigr_http`
 
@@ -13,10 +13,10 @@ Dependencies by layer (nothing is imported unless you import the submodule):
 | Layer | Submodules | Needs |
 | --- | --- | --- |
 | Sans-IO core (parser, serializer, `ServerConn`, `ClientConn`, `PullSession`, `Router`, `multipart`, `params`, `serve`, `httpdate`, `negotiate`) | `parser` `serialize` `headers` `message` `conn` `pull` `router` `multipart` `params` `serve` `httpdate` `negotiate` `oneshot` `client` `wire` `json` | nothing |
-| Sockets over tigr-net 0.2.1 | `netserver` `netclient` | `tigr-net` (on Linux the one-line `tigr_net_sys.tg` next to the program) |
-| Static files | `static_windows` `static_linux` (`mimetypes` is pure) | `tigr-net`, `tigr-fs` (and `tigr-win32` for the Windows adapter) |
-| Compression | `gzip` | `tigr-compression`, `tigr-deflate`, `tigr-bytesutil`, `tigr-base64`, `tigr-checksums` |
-| Cookies | `cookies` | `tigr-cookie`, `tigr-url` |
+| Sockets over tigr_net 0.2.1 | `netserver` `netclient` | `tigr_net` (on Linux the one-line `tigr_net_sys.tg` next to the program) |
+| Static files | `static_windows` `static_linux` (`mimetypes` is pure) | `tigr_net`, `tigr_fs` (and `tigr_win32` for the Windows adapter) |
+| Compression | `gzip` | `tigr_compression`, `tigr_deflate`, `tigr_bytesutil`, `tigr_base64`, `tigr_checksums` |
+| Cookies | `cookies` | `tigr_cookie`, `tigr_url` |
 | Built-in `net` (v0.2 and older, text only) | `stream` `streams` `transport` | the language's `net` module |
 
 Verified targets: windows-x64 (everything) and linux-x64 (everything except `streams.tg` and `server.tg`, which need virtual calls, and `gzip`/`cookies`, whose dependencies are Windows-only at the moment).

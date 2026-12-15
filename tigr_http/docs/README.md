@@ -1,8 +1,8 @@
-# tigr-http documentation
+# tigr_http documentation
 
 - [Installation](installation.md): what to install for each import.
-- [Server](server.md): the tigr-net server, streaming bodies, limits, shutdown, replaceable transport.
-- [Client](client.md): the tigr-net client, the sans-IO client session, the built-in `net` helpers.
+- [Server](server.md): the tigr_net server, streaming bodies, limits, shutdown, replaceable transport.
+- [Client](client.md): the tigr_net client, the sans-IO client session, the built-in `net` helpers.
 - [Protocol core](protocol.md): messages, headers, connection state machines, pull session.
 - [Routing and handlers](routing.md): `Router`, `Handler`, `Mux`, middleware.
 - [Multipart](multipart.md): `multipart/form-data` reading and writing.

@@ -1,4 +1,4 @@
-# Interop test of the tigr-http server with the Go net/http client as the oracle.
+# Interop test of the tigr_http server with the Go net/http client as the oracle.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests/interop/run_interop.ps1 [-Daomai PATH] [-Net PATH] [-Fs PATH] [-Win32 PATH] [-Mime PATH] [-Big 100000000] [-Linux] [-NoWindows]
 #
@@ -19,10 +19,10 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $parent = Split-Path -Parent $root
 if ($Daomai -eq "") { $c = Get-Command daomai -ErrorAction SilentlyContinue; if ($c) { $Daomai = $c.Source } else { throw "daomai not found: pass -Daomai" } }
-if ($Net -eq "") { $Net = Join-Path $parent "tigr-net" }
-if ($Fs -eq "") { $Fs = Join-Path $parent "tigr-fs" }
-if ($Win32 -eq "") { $Win32 = Join-Path $parent "tigr-win32" }
-if ($Mime -eq "") { $Mime = Join-Path $parent "tigr-mime" }
+if ($Net -eq "") { $Net = Join-Path $parent "tigr_net" }
+if ($Fs -eq "") { $Fs = Join-Path $parent "tigr_fs" }
+if ($Win32 -eq "") { $Win32 = Join-Path $parent "tigr_win32" }
+if ($Mime -eq "") { $Mime = Join-Path $parent "tigr_mime" }
 $work = Join-Path ([IO.Path]::GetTempPath()) ("tigr-http-interop-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force $work | Out-Null
 Set-Location $root

@@ -1,6 +1,6 @@
 # Client
 
-## Over tigr-net
+## Over tigr_net
 
 `tigr_http.netclient` is a blocking client with streaming bodies in both directions. Build natively; see [installation](installation.md). `http_get` and `http_post` collect the whole response, bounded by `ClientConfig.max_body_bytes`.
 
