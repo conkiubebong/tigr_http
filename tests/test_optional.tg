@@ -1,4 +1,4 @@
-"""Tests of the optional modules: negotiate (pure), gzip (tigr-compression), cookies (tigr-cookie).
+"""Tests of the optional modules: negotiate (pure), gzip (tigr_compression), cookies (tigr_cookie).
 Run with the dependencies on the path; see tests/run_tests.ps1."""
 
 import sys

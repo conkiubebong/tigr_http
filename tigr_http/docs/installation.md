@@ -9,11 +9,11 @@ daomai install tigr_http
 | Import | Also install |
 | --- | --- |
 | parser, serializer, connections, `pull`, `router`, `server`, `multipart`, `params`, `serve`, `httpdate`, `negotiate`, `oneshot`, `client`, `wire`, `json` | nothing |
-| `netserver`, `netclient` | `tigr-net-0.2.1` |
-| `static_windows` | `tigr-net-0.2.1`, `tigr-fs-0.1.1`, `tigr-win32-0.1.0` |
-| `static_linux` | `tigr-net-0.2.1`, `tigr-fs-0.1.1` |
-| `gzip` | `tigr_compression`, `tigr_deflate`, `tigr-bytesutil-0.1.5`, `tigr-base64-0.1.5`, `tigr-checksums-0.2.0` (see [compression](compression.md) for the versions) |
-| `cookies` | `tigr-cookie-0.1.0`, `tigr-url-0.2.0` |
+| `netserver`, `netclient` | `tigr_net-0.3.0` |
+| `static_windows` | `tigr_net-0.3.0`, `tigr_fs-0.1.1`, `tigr_win32-0.2.0` |
+| `static_linux` | `tigr_net-0.3.0`, `tigr_fs-0.1.1` |
+| `gzip` | `tigr_compression`, `tigr_deflate`, `tigr_bytesutil-0.2.0`, `tigr_base64-0.2.0`, `tigr_checksums-0.3.0` (see [compression](compression.md) for the versions) |
+| `cookies` | `tigr_cookie-0.2.0`, `tigr_url-0.3.0` |
 
 The package import `tigr_http` and `tigr_http.stream`, `.streams` and `.transport` use the `net` module of the language.
 

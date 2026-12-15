@@ -216,6 +216,6 @@ def build_get(target: Target) -> Request:
     """A GET request for ``target`` with Host and a default User-Agent."""
     req: Request = Request("GET", target.path, "HTTP/1.1")
     req.headers.add("Host", target.authority())
-    req.headers.add("User-Agent", "tigr-http")
+    req.headers.add("User-Agent", "tigr_http")
     req.headers.add("Accept", "*/*")
     return req

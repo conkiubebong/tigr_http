@@ -1,4 +1,4 @@
-// Interop test of the tigr-http server (tests/net_srv.tg) with the Go net/http client as the
+// Interop test of the tigr_http server (tests/net_srv.tg) with the Go net/http client as the
 // oracle: keep-alive, pipelining, streaming of 100 MB bodies in both directions, ranges and
 // conditional requests, multipart, limits, graceful shutdown.
 //

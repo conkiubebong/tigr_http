@@ -1,4 +1,4 @@
-"""Static files for ``HttpServer`` on Windows, over tigr-fs (``tigrfs_windows``).
+"""Static files for ``HttpServer`` on Windows, over tigr_fs (``tigrfs_windows``).
 
     serve_file(srv, conn_id, req, "/var/www/index.html")       # one file
     serve_static(srv, conn_id, req, "/var/www", url_path)       # a document root

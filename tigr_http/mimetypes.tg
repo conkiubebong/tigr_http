@@ -1,6 +1,6 @@
 """File extension to media type for static files: the types a web server meets most often.
 
-Not the full IANA table (use tigr-mime ``guess_type`` for that and pass the result as
+Not the full IANA table (use tigr_mime ``guess_type`` for that and pass the result as
 ``content_type`` to ``serve_file``). Text types carry ``charset=utf-8`` like Go's
 ``mime.TypeByExtension``; the lookup ignores case.
 """

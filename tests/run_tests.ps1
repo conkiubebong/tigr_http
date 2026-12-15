@@ -27,7 +27,7 @@ if ($Daomai -eq "") {
     $cmd = Get-Command daomai -ErrorAction SilentlyContinue
     if ($cmd) { $Daomai = $cmd.Source } else { throw "daomai not found: pass -Daomai PATH" }
 }
-$work = Join-Path ([IO.Path]::GetTempPath()) ("tigr-http-tests-" + [guid]::NewGuid().ToString("N"))
+$work = Join-Path ([IO.Path]::GetTempPath()) ("tigr_http-tests-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force $work | Out-Null
 $failed = 0
 if ($Compression -eq "") { $Compression = Join-Path (Split-Path -Parent $root) "tigr_compression" }

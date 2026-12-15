@@ -1,4 +1,4 @@
-"""gzip for HTTP bodies, on tigr-compression.
+"""gzip for HTTP bodies, on tigr_compression.
 
     compress_response(req, resp)           # whole body in memory: sets Content-Encoding, Vary, length
     gz = GzipStream(6)                     # a streamed response: feed pieces, send what comes back
@@ -9,8 +9,8 @@
 compressible, the response is not already encoded, not partial (206) and has no
 ``Cache-Control: no-transform``; an ``ETag`` becomes weak, ``Vary: Accept-Encoding`` is added.
 
-Import this module only in programs that install tigr-compression (it needs tigr-deflate and
-tigr-bytesutil too). Note for long-running servers: tigr-deflate 0.2.0 and tigr-compression 0.2.0 do not
+Import this module only in programs that install tigr_compression (it needs tigr_deflate and
+tigr_bytesutil too). Note for long-running servers: tigr_deflate 0.2.0 and tigr_compression 0.2.0 do not
 pass ``daomai --strict`` (list operators, E0406); the compiler then treats every ``list[int]`` of the
 whole program as shared and the native runtime never frees it. See docs/compression.md.
 """

@@ -1,4 +1,4 @@
-"""Cookies for servers and clients, on tigr-cookie.
+"""Cookies for servers and clients, on tigr_cookie.
 
 Server side:
 
@@ -6,7 +6,7 @@ Server side:
     v = request_cookie(req, "sid")                 # one value, "" when absent
     set_cookie(resp, c)                            # adds a ``Set-Cookie`` line (Go ``http.SetCookie``)
 
-Client side (``CookieJar`` of tigr-cookie keeps them between requests):
+Client side (``CookieJar`` of tigr_cookie keeps them between requests):
 
     jar_apply(jar, url, req, now)                  # adds the ``Cookie`` header for ``url``
     jar_store(jar, url, resp, now)                 # stores the response's ``Set-Cookie`` lines

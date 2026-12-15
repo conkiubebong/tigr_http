@@ -1,7 +1,7 @@
 """Stream interface and handler-driven connection loops (class hierarchies).
 
 ``Stream`` is the only thing a loop needs from a transport: ``BufferStream`` is
-in memory, ``NetStream`` wraps a ``net`` socket. A future ``tigr-net`` stream
+in memory, ``NetStream`` wraps a ``net`` socket. A future ``tigr_net`` stream
 only has to subclass ``Stream``. These classes use virtual calls, so they build
 for Windows x64 and the interpreter; Linux builds use ``tigr_http.pull`` and
 ``tigr_http.stream`` instead.

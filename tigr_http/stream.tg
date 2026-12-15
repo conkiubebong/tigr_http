@@ -2,7 +2,7 @@
 
 ``socket_read`` and ``socket_write`` carry UTF-8 text through ``net.recv`` and
 ``net.send``, so bodies that are not valid UTF-8 are not binary safe on a socket
-until a byte-oriented socket module (``tigr-net``) is available; the sans-IO
+until a byte-oriented socket module (``tigr_net``) is available; the sans-IO
 core is byte exact regardless. This module has no class hierarchy, so programs
 that import it build on every target. The ``Stream`` classes and the
 handler-driven loops live in ``tigr_http.streams``.
@@ -155,7 +155,7 @@ def post(url: str, content_type: str, body: list[int], limits: Limits) -> FetchR
         return r
     req: Request = Request("POST", t.path, "HTTP/1.1")
     req.headers.add("Host", t.authority())
-    req.headers.add("User-Agent", "tigr-http")
+    req.headers.add("User-Agent", "tigr_http")
     req.headers.add("Content-Type", content_type)
     req.body = body[0:len(body)]
     return do_request(url, req, limits)

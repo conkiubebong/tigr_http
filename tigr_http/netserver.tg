@@ -1,8 +1,8 @@
-"""An HTTP/1.1 server over tigr-net sockets: many connections in one loop, request
+"""An HTTP/1.1 server over tigr_net sockets: many connections in one loop, request
 and response bodies in bounded pieces, limits and timeouts, graceful shutdown.
 
 Imports ``tigr_net``; build natively (``daomai build``), sockets do not work under
-``daomai run``. On Linux put the one-line ``tigr_net_sys.tg`` of tigr-net next to the
+``daomai run``. On Linux put the one-line ``tigr_net_sys.tg`` of tigr_net next to the
 program. Everything here is plain functions and concrete classes: no virtual calls,
 no module variables, so it builds for windows-x64 and linux-x64.
 
@@ -36,7 +36,7 @@ Replacing the transport (TLS). ``cfg.layered = True`` makes the server pass byte
 instead of using them: ciphertext read from a socket is kept for ``take_cipher_in``
 (announced by ``SE_CIPHER``), plain bytes go in with ``feed_plain``, the HTTP output
 waits in ``take_plain_out`` (announced by ``SE_PLAIN``) and the bytes to write to the
-socket go in with ``queue_cipher_out``. A TLS engine (tigr-tls ``Connection``) sits
+socket go in with ``queue_cipher_out``. A TLS engine (tigr_tls ``Connection``) sits
 between the two in a few lines. The core never imports TLS.
 """
 

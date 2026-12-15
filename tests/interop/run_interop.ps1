@@ -23,7 +23,7 @@ if ($Net -eq "") { $Net = Join-Path $parent "tigr_net" }
 if ($Fs -eq "") { $Fs = Join-Path $parent "tigr_fs" }
 if ($Win32 -eq "") { $Win32 = Join-Path $parent "tigr_win32" }
 if ($Mime -eq "") { $Mime = Join-Path $parent "tigr_mime" }
-$work = Join-Path ([IO.Path]::GetTempPath()) ("tigr-http-interop-" + [guid]::NewGuid().ToString("N"))
+$work = Join-Path ([IO.Path]::GetTempPath()) ("tigr_http-interop-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force $work | Out-Null
 Set-Location $root
 $failed = 0

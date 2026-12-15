@@ -1,4 +1,4 @@
-"""An HTTP/1.1 client over tigr-net sockets with streaming bodies in both directions.
+"""An HTTP/1.1 client over tigr_net sockets with streaming bodies in both directions.
 
     s = http_open("127.0.0.1:8080", 5000, ClientConfig())      # connect (blocking, timeout in ms)
     req = Request("PUT", "/upload/big")
@@ -16,9 +16,9 @@
 size can be written to a file without being held. ``http_get`` and ``http_post`` collect small
 responses in memory (bounded by ``cfg.max_body_bytes``). A failure sets ``s.err`` (text) and ``s.ok``
 false. Calls block up to ``cfg.timeout_ms`` per read or write. Plain functions and concrete classes: builds for
-windows-x64 and linux-x64 (put the one-line ``tigr_net_sys.tg`` of tigr-net next to the program on Linux).
+windows-x64 and linux-x64 (put the one-line ``tigr_net_sys.tg`` of tigr_net next to the program on Linux).
 
-The connection layer is a ``tigr_net.Conn``; for TLS use ``tigr-tls`` ``tls_net.tls_dial`` and the
+The connection layer is a ``tigr_net.Conn``; for TLS use ``tigr_tls`` ``tls_net.tls_dial`` and the
 sans-IO ``ClientSession`` (``tigr_http.client``) with the bytes it moves, or wait for ``http_open`` to take a
 dialer.
 """
@@ -304,7 +304,7 @@ def http_get(url: str, cfg: ClientConfig) -> Fetched:
         return f
     req: Request = Request("GET", t.path)
     req.headers.add("Host", t.authority())
-    req.headers.add("User-Agent", "tigr-http")
+    req.headers.add("User-Agent", "tigr_http")
     req.headers.add("Connection", "close")
     if not s.send_head(req, 0) or not s.end_request():
         f.error = s.err
@@ -328,7 +328,7 @@ def http_post(url: str, content_type: str, body: list[int], cfg: ClientConfig) -
         return f
     req: Request = Request("POST", t.path)
     req.headers.add("Host", t.authority())
-    req.headers.add("User-Agent", "tigr-http")
+    req.headers.add("User-Agent", "tigr_http")
     req.headers.add("Content-Type", content_type)
     req.headers.add("Connection", "close")
     if not s.send_head(req, len(body)) or not s.send_data(body) or not s.end_request():

@@ -1,4 +1,4 @@
-"""Test and example server for tigr-http over tigr-net: routes, streaming uploads and
+"""Test and example server for tigr_http over tigr_net: routes, streaming uploads and
 downloads, multipart, static files, limits. The interop tests (tests/interop) drive it
 with Go and curl.
 

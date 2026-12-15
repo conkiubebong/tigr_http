@@ -4,7 +4,7 @@ Used for ``Content-Type`` (the ``boundary`` and ``charset`` of a body) and
 ``Content-Disposition`` (the ``name`` and ``filename`` of a multipart part), including RFC 2231
 (``filename*=utf-8''caf%C3%A9.txt`` and ``name*0=``/``name*1=`` continuations).
 Plain functions over ``str``; no tuples and no module state, so it builds for linux-x64.
-The tigr-mime module parses the same grammar and adds the extension tables; this one is the
+The tigr_mime module parses the same grammar and adds the extension tables; this one is the
 small part the HTTP layer needs, with the same decisions (checked against Go in
 ``tests/golden_params.tg``).
 """
