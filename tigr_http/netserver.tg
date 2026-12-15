@@ -40,7 +40,7 @@ socket go in with ``queue_cipher_out``. A TLS engine (tigr_tls ``Connection``) s
 between the two in a few lines. The core never imports TLS.
 """
 
-from tigr_net import Conn, Listener, Poller, listen, now_ms, err_name
+from tigr_net import Conn, Listener, Poller, listen_numeric, now_ms, err_name
 from tigr_net import READABLE, WRITABLE, EV_READ, EV_WRITE, EV_ERROR, EV_HUP
 from tigr_net import NET_E_WOULDBLOCK, NET_E_INTR
 from tigr_http.conn import (
@@ -1042,5 +1042,5 @@ def plan_has_body(plan: ServePlan) -> bool:
 
 def http_listen(addr: str, cfg: ServerConfig) -> HttpServer:
     """Open a listening socket and make a server. Check ``ok()``."""
-    ln: Listener = listen(addr, cfg.backlog)
+    ln: Listener = listen_numeric(addr, cfg.backlog)
     return HttpServer(cfg.copy(), ln)
