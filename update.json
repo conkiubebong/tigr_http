@@ -110,7 +110,7 @@
       "dependencies": {}
     },
     "v0.4.7": {
-      "url": "https://github.com/conkiubebong/tigr_http/releases/download/v0.4.7/tigr_http-v0.4.7.zip",
+      "url": "https://raw.githubusercontent.com/conkiubebong/tigr_http/main/releases/tigr_http-v0.4.7.zip",
       "sha256": "2c631a241ed8ccd17d4d0ed2e5835c7102e0b0b391a582cf2257994fc976937a",
       "date": "2026-12-17",
       "dependencies": {}
