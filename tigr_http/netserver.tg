@@ -40,7 +40,7 @@ socket go in with ``queue_cipher_out``. A TLS engine (tigr_tls ``Connection``) s
 between the two in a few lines. The core never imports TLS.
 """
 
-from tigr_net import Conn, Listener, Poller, listen_numeric, now_ms, err_name
+from tigr_net import Conn, Listener, Poller, SockOpts, listen_opts, listen_numeric, now_ms, err_name
 from tigr_net import READABLE, WRITABLE, EV_READ, EV_WRITE, EV_ERROR, EV_HUP
 from tigr_net import NET_E_WOULDBLOCK, NET_E_INTR
 from tigr_http.conn import (
@@ -149,6 +149,7 @@ class ServerConfig:
     backlog: int
     layered: bool
     emit_open_events: bool
+    reuseport: bool
 
     def __init__(self) -> None:
         self.max_connections = 1024
@@ -172,6 +173,10 @@ class ServerConfig:
         # not inspect it can disable the extra event and avoid one event-loop
         # turn per accepted connection.
         self.emit_open_events = True
+        # Linux SO_REUSEPORT lets independent worker processes bind the same
+        # numeric endpoint. It is opt-in so existing callers retain the
+        # single-listener behavior and Windows remains unchanged.
+        self.reuseport = False
 
     def copy(self) -> ServerConfig:
         """An independent copy (a server keeps its own)."""
@@ -194,6 +199,7 @@ class ServerConfig:
         c.backlog = self.backlog
         c.layered = self.layered
         c.emit_open_events = self.emit_open_events
+        c.reuseport = self.reuseport
         return c
 
     def make_limits(self) -> Limits:
@@ -1055,5 +1061,10 @@ def plan_has_body(plan: ServePlan) -> bool:
 
 def http_listen(addr: str, cfg: ServerConfig) -> HttpServer:
     """Open a listening socket and make a server. Check ``ok()``."""
-    ln: Listener = listen_numeric(addr, cfg.backlog)
+    if cfg.reuseport:
+        options: SockOpts = SockOpts()
+        options.reuseport = 1
+        ln: Listener = listen_opts(addr, cfg.backlog, options)
+    else:
+        ln = listen_numeric(addr, cfg.backlog)
     return HttpServer(cfg.copy(), ln)
