@@ -5,3 +5,4 @@ tests/golden/**/*.tsv text eol=lf
 tests/golden/**/*.src text eol=lf
 tests/golden/**/*.go text eol=lf
 tests/golden/**/go.mod text eol=lf
+tests/golden/params/*.txt text eol=lf

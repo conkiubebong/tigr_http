@@ -1,0 +1,37 @@
+"""Exercise parser head cleanup and case-insensitive header cache ownership."""
+
+from tigr_http._bytes import lower_key, utf8
+from tigr_http.message import Limits
+from tigr_http.parser import COMPLETE, ERROR, PARTIAL, Head, parse_request_head, parse_response_head
+
+
+def main() -> None:
+    limits: Limits = Limits()
+    request: list[int] = utf8("GET /healthz HTTP/1.1\r\nHost: localhost\r\n\r\n")
+    response: list[int] = utf8("HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n")
+    partial: list[int] = utf8("GET /healthz HTTP/1.1\r\n")
+    invalid: list[int] = utf8("GET /healthz HTTP/1.1\r\n Host: localhost\r\n\r\n")
+    for i in range(300):
+        req: Head = parse_request_head(request, 0, limits)
+        assert req.state == COMPLETE and req.minor == 1
+        assert req.method == "GET" and req.target == "/healthz"
+        assert req.headers.get("HOST") == "localhost"
+        assert req.consumed == len(request)
+        res: Head = parse_response_head(response, 0, limits)
+        assert res.state == COMPLETE and res.minor == 0
+        assert res.code == 200 and res.reason == "OK"
+        assert res.headers.get("content-length") == "0"
+        unfinished: Head = parse_request_head(partial, 0, limits)
+        assert unfinished.state == PARTIAL
+        rejected: Head = parse_request_head(invalid, 0, limits)
+        assert rejected.state == ERROR and rejected.http_status == 400
+        assert rejected.error == "obs-fold"
+    for i in range(1100):
+        name: str = "X-Probe-" + str(i)
+        expected: str = "x-probe-" + str(i)
+        assert lower_key(name) == expected
+        assert lower_key(name) == expected
+    print("head lifetime passed")
+
+
+main()

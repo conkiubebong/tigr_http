@@ -22,7 +22,17 @@ FRAME_CHUNKED: int = 2
 FRAME_UNTIL_CLOSE: int = 3
 
 
-class Head:
+class _HeadNumbers:
+    # Only the derived class has managed fields. Keep the scalar slots in
+    # the base so DaoMai can emit the reference mask for Head.
+    state: int
+    http_status: int
+    consumed: int
+    minor: int
+    code: int
+
+
+class Head(_HeadNumbers):
     """Result of parsing a start line plus headers.
 
     ``state`` is PARTIAL, COMPLETE or ERROR. On ERROR, ``error`` names the
@@ -31,14 +41,9 @@ class Head:
     buffer through the blank line.
     """
 
-    state: int
     error: str
-    http_status: int
-    consumed: int
     method: str
     target: str
-    minor: int
-    code: int
     reason: str
     headers: Headers
 

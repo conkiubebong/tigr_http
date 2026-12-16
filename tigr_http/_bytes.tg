@@ -35,7 +35,8 @@ def _ascii_table() -> list[str]:
 
 
 CHARS: list[str] = _ascii_table()
-KEY_CACHE: dict[str, str] = {}
+_KEY_INDEX: dict[str, int] = {}
+_KEY_VALUES: list[str] = []
 
 
 def decode(data: list[int], start: int, end: int) -> str:
@@ -70,11 +71,14 @@ def _decode_high(data: list[int], start: int, end: int) -> str:
 
 def lower_key(name: str) -> str:
     """Lower-case form of a header name, remembered for the names seen before."""
-    if name in KEY_CACHE:
-        return KEY_CACHE[name]
+    index: int = _KEY_INDEX.get(name, -1)
+    if index >= 0:
+        return _KEY_VALUES[index]
     key: str = ascii_lower(name)
-    if len(KEY_CACHE) < 1024 and len(name) < 64:
-        KEY_CACHE[name] = key
+    if len(_KEY_VALUES) < 1024 and len(name) < 64:
+        index = len(_KEY_VALUES)
+        _KEY_VALUES.append(key)
+        _KEY_INDEX[name] = index
     return key
 
 def decode_all(data: list[int]) -> str:
