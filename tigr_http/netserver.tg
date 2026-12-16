@@ -40,7 +40,7 @@ socket go in with ``queue_cipher_out``. A TLS engine (tigr_tls ``Connection``) s
 between the two in a few lines. The core never imports TLS.
 """
 
-from tigr_net import Conn, Listener, Poller, SockOpts, listen_opts, listen_numeric, now_ms, err_name
+from tigr_net import Conn, Listener, Poller, listen_numeric, now_ms, err_name
 from tigr_net import READABLE, WRITABLE, EV_READ, EV_WRITE, EV_ERROR, EV_HUP
 from tigr_net import NET_E_WOULDBLOCK, NET_E_INTR
 from tigr_http.conn import (
@@ -149,7 +149,6 @@ class ServerConfig:
     backlog: int
     layered: bool
     emit_open_events: bool
-    reuseport: bool
 
     def __init__(self) -> None:
         self.max_connections = 1024
@@ -173,10 +172,6 @@ class ServerConfig:
         # not inspect it can disable the extra event and avoid one event-loop
         # turn per accepted connection.
         self.emit_open_events = True
-        # Linux SO_REUSEPORT lets independent worker processes bind the same
-        # numeric endpoint. It is opt-in so existing callers retain the
-        # single-listener behavior and Windows remains unchanged.
-        self.reuseport = False
 
     def copy(self) -> ServerConfig:
         """An independent copy (a server keeps its own)."""
@@ -199,7 +194,6 @@ class ServerConfig:
         c.backlog = self.backlog
         c.layered = self.layered
         c.emit_open_events = self.emit_open_events
-        c.reuseport = self.reuseport
         return c
 
     def make_limits(self) -> Limits:
@@ -229,15 +223,11 @@ class ServerEvent:
         self.expect_continue = False
 
 
-class _Slot:
+class _SlotScalars:
     id: int
-    conn: Conn
-    sess: ServerConn
-    outq: list[int]
     outpos: int
     phase: int
     streamed: bool
-    cur: list[Request]
     served: int
     closing: bool
     fin_sent: bool
@@ -247,12 +237,19 @@ class _Slot:
     last_read_ms: int
     last_write_ms: int
     linger_until: int
-    cipher_in: list[int]
-    plain_out: list[int]
     cipher_flag: bool
     plain_flag: bool
     want_drained: bool
     upgraded: bool
+
+
+class _Slot(_SlotScalars):
+    conn: Conn
+    sess: ServerConn
+    outq: list[int]
+    cur: list[Request]
+    cipher_in: list[int]
+    plain_out: list[int]
 
     def __init__(self, id: int, conn: Conn, limits: Limits, now: int) -> None:
         self.id = id
@@ -282,53 +279,46 @@ class _Slot:
     def pending(self) -> int:
         return len(self.outq) - self.outpos
 
-    def reset(self, id: int, conn: Conn, limits: Limits, now: int) -> None:
-        """Rebind a pooled slot without allocating a new HTTP parser."""
-        self.id = id
-        self.conn = conn
-        self.sess.reset(limits)
-        self.outpos = 0
-        self.phase = _S_IDLE
-        self.streamed = False
-        self.served = 0
-        self.closing = False
-        self.fin_sent = False
-        self.peer_eof = False
-        self.start_ms = now
-        self.since_ms = now
-        self.last_read_ms = now
-        self.last_write_ms = now
-        self.linger_until = 0
-        self.cipher_flag = False
-        self.plain_flag = False
-        self.want_drained = False
-        self.upgraded = False
 
-
-class HttpServer:
-    """The listening socket, the connections and the event queue."""
-
-    cfg: ServerConfig
-    listener: Listener
-    poller: Poller
-    slots: list[_Slot]
-    index: dict[int, int]
+class _HttpServerScalars:
     next_id: int
-    evq_in: list[ServerEvent]
-    evq_out: list[ServerEvent]
-    rbuf: list[u8]
-    wbuf: list[u8]
     stopping: bool
     drain_deadline: int
     accepted: int
     rejected: int
     requests: int
-    jobs: list[ServeJob]
+
+
+class _HttpServerStorage:
+    evq_in: list[ServerEvent]
+    evq_out: list[ServerEvent]
+    rbuf: list[u8]
+    wbuf: list[u8]
     dead_slots: list[_Slot]
     dead_jobs: list[ServeJob]
-    free_slots: list[_Slot]
+
+    def __init__(self) -> None:
+        self.evq_in = []
+        self.evq_out = []
+        self.rbuf = _zeros(_CHUNK)
+        self.wbuf = _zeros(_CHUNK)
+        self.dead_slots = []
+        self.dead_jobs = []
+
+
+class HttpServer(_HttpServerScalars):
+    """The listening socket, the connections and the event queue."""
+
+    _storage: _HttpServerStorage
+    cfg: ServerConfig
+    listener: Listener
+    poller: Poller
+    slots: list[_Slot]
+    index: dict[int, int]
+    jobs: list[ServeJob]
 
     def __init__(self, cfg: ServerConfig, listener: Listener) -> None:
+        self._storage = _HttpServerStorage()
         self.poller = Poller()
         if listener.err == 0:
             self.poller.add(listener.fd, 0, READABLE)
@@ -337,19 +327,12 @@ class HttpServer:
         self.slots = []
         self.index = {}
         self.next_id = 1
-        self.evq_in = []
-        self.evq_out = []
-        self.rbuf = _zeros(_CHUNK)
-        self.wbuf = _zeros(_CHUNK)
         self.stopping = False
         self.drain_deadline = 0
         self.accepted = 0
         self.rejected = 0
         self.requests = 0
         self.jobs = []
-        self.dead_slots = []
-        self.dead_jobs = []
-        self.free_slots = []
 
     def ok(self) -> bool:
         """False when the listening socket could not be opened."""
@@ -357,7 +340,12 @@ class HttpServer:
 
     def port(self) -> int:
         """The port the server listens on (useful after listening on port 0)."""
-        return self.listener.addr().port
+        # Keep the class-valued temporary alive until the scalar field has
+        # been copied; this makes ownership explicit across module boundaries.
+        sa = self.listener.addr()
+        p: int = sa.port
+        del sa
+        return p
 
     def connections(self) -> int:
         """Number of open connections."""
@@ -372,8 +360,8 @@ class HttpServer:
     def poll(self, timeout_ms: int) -> ServerEvent:
         """Do I/O for up to ``timeout_ms`` and return the next event (kind SE_NONE
         when there is none). Call it again and again; it is the loop of the server."""
-        self.dead_slots = []
-        self.dead_jobs = []
+        self._storage.dead_slots = []
+        self._storage.dead_jobs = []
         ev: ServerEvent = self._pop_event()
         if ev.kind != SE_NONE:
             return ev
@@ -404,12 +392,12 @@ class HttpServer:
         return self._pop_event()
 
     def _pop_event(self) -> ServerEvent:
-        if len(self.evq_out) == 0:
-            while len(self.evq_in) > 0:
-                moved: ServerEvent = self.evq_in.pop()
-                self.evq_out.append(moved)
-        if len(self.evq_out) > 0:
-            return self.evq_out.pop()
+        if len(self._storage.evq_out) == 0:
+            while len(self._storage.evq_in) > 0:
+                moved: ServerEvent = self._storage.evq_in.pop()
+                self._storage.evq_out.append(moved)
+        if len(self._storage.evq_out) > 0:
+            return self._storage.evq_out.pop()
         return ServerEvent(SE_NONE)
 
     def _push(self, kind: int, conn_id: int) -> ServerEvent:
@@ -422,21 +410,19 @@ class HttpServer:
         return -1
 
     def _remove(self, pos: int) -> None:
-        removed: _Slot = self.slots[pos]
-        cid: int = removed.id
+        cid: int = self.slots[pos].id
         if not self.slots[pos].conn.closed:
             self.poller.remove(self.slots[pos].conn.fd)
             self.slots[pos].conn.close()
         del self.index[cid]
         last: _Slot = self.slots.pop()
-        self.free_slots.append(removed)
         if pos < len(self.slots):
             self.index[last.id] = pos
             self.slots[pos] = last
         else:
-            self.dead_slots.append(last)
+            self._storage.dead_slots.append(last)
         ev: ServerEvent = ServerEvent(SE_CLOSED, cid)
-        self.evq_in.append(ev)
+        self._storage.evq_in.append(ev)
 
     def _close_slot(self, conn_id: int) -> None:
         p: int = self._find(conn_id)
@@ -459,25 +445,21 @@ class HttpServer:
             self.next_id += 1
             self.poller.add(c.fd, cid, READABLE)
             lim: Limits = self.cfg.make_limits()
-            if len(self.free_slots) > 0:
-                s: _Slot = self.free_slots.pop()
-                s.reset(cid, c, lim, now)
-            else:
-                s = _Slot(cid, c, lim, now)
+            s: _Slot = _Slot(cid, c, lim, now)
             self.slots.append(s)
             self.index[cid] = len(self.slots) - 1
             if self.cfg.emit_open_events:
                 ev: ServerEvent = ServerEvent(SE_OPEN, cid)
-                self.evq_in.append(ev)
+                self._storage.evq_in.append(ev)
 
     def _reject(self, c: Conn) -> None:
         self.rejected += 1
         text: list[int] = utf8("HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain; charset=utf-8\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 21\r\n\r\nserver is overloaded\n")
         k: int = 0
         while k < len(text):
-            self.wbuf[k] = u8(text[k])
+            self._storage.wbuf[k] = u8(text[k])
             k += 1
-        c.try_write(self.wbuf, 0, len(text))
+        c.try_write(self._storage.wbuf, 0, len(text))
         c.close()
 
     def _sync_interest(self) -> None:
@@ -517,7 +499,7 @@ class HttpServer:
 
     def _on_readable(self, p: int) -> None:
         now: int = now_ms()
-        n: int = self.slots[p].conn.try_read(self.rbuf, 0, _CHUNK)
+        n: int = self.slots[p].conn.try_read(self._storage.rbuf, 0, _CHUNK)
         if n == -NET_E_WOULDBLOCK or n == -NET_E_INTR:
             return
         if n < 0:
@@ -533,7 +515,7 @@ class HttpServer:
         data: list[int] = _zeros_int(n)
         i: int = 0
         while i < n:
-            data[i] = int(self.rbuf[i])
+            data[i] = int(self._storage.rbuf[i])
             i += 1
         self.slots[p].last_read_ms = now
         if self.cfg.layered:
@@ -541,7 +523,7 @@ class HttpServer:
             if not self.slots[p].cipher_flag:
                 self.slots[p].cipher_flag = True
                 ev: ServerEvent = ServerEvent(SE_CIPHER, self.slots[p].id)
-                self.evq_in.append(ev)
+                self._storage.evq_in.append(ev)
             return
         self._ingest(p, data)
 
@@ -550,7 +532,7 @@ class HttpServer:
         s.peer_eof = True
         if self.cfg.layered:
             ev: ServerEvent = ServerEvent(SE_CIPHER, s.id)
-            self.evq_in.append(ev)
+            self._storage.evq_in.append(ev)
             return
         self._ingest_eof(p)
 
@@ -625,7 +607,7 @@ class HttpServer:
                     hev: ServerEvent = ServerEvent(SE_HEAD, self.slots[p].id)
                     hev.request = req
                     hev.expect_continue = e.expect_continue
-                    self.evq_in.append(hev)
+                    self._storage.evq_in.append(hev)
                 else:
                     self.slots[p].cur.append(req)
                     if e.expect_continue:
@@ -634,7 +616,7 @@ class HttpServer:
                 if self.slots[p].streamed:
                     dev: ServerEvent = ServerEvent(SE_DATA, self.slots[p].id)
                     dev.data = e.data[0:len(e.data)]
-                    self.evq_in.append(dev)
+                    self._storage.evq_in.append(dev)
                 elif len(self.slots[p].cur) > 0:
                     append_bytes(self.slots[p].cur[0].body, e.data)
             elif k == EV_END:
@@ -642,14 +624,14 @@ class HttpServer:
                 if self.slots[p].streamed:
                     eev: ServerEvent = ServerEvent(SE_END, self.slots[p].id)
                     eev.trailers = e.trailers.copy()
-                    self.evq_in.append(eev)
+                    self._storage.evq_in.append(eev)
                 else:
                     done: Request = self.slots[p].cur.pop()
                     for ti in range(len(e.trailers.names)):
                         done.trailers.add(e.trailers.names[ti], e.trailers.values[ti])
                     rev: ServerEvent = ServerEvent(SE_REQUEST, self.slots[p].id)
                     rev.request = done
-                    self.evq_in.append(rev)
+                    self._storage.evq_in.append(rev)
                 return
             elif k == HTTP_EV_ERROR:
                 s2: _Slot = self.slots[p]
@@ -675,7 +657,7 @@ class HttpServer:
             if not s.plain_flag:
                 s.plain_flag = True
                 ev: ServerEvent = ServerEvent(SE_PLAIN, s.id)
-                self.evq_in.append(ev)
+                self._storage.evq_in.append(ev)
             return
         self._socket_queue(p, data)
 
@@ -698,9 +680,9 @@ class HttpServer:
         i: int = 0
         at: int = self.slots[p].outpos
         while i < n:
-            self.wbuf[i] = u8(self.slots[p].outq[at + i])
+            self._storage.wbuf[i] = u8(self.slots[p].outq[at + i])
             i += 1
-        w: int = self.slots[p].conn.try_write(self.wbuf, 0, n)
+        w: int = self.slots[p].conn.try_write(self._storage.wbuf, 0, n)
         if w == -NET_E_WOULDBLOCK or w == -NET_E_INTR:
             return
         if w < 0:
@@ -723,7 +705,7 @@ class HttpServer:
         if s.want_drained and s.pending() == 0:
             s.want_drained = False
             ev: ServerEvent = ServerEvent(SE_DRAINED, s.id)
-            self.evq_in.append(ev)
+            self._storage.evq_in.append(ev)
         if s.closing and not s.fin_sent and s.pending() == 0 and len(s.plain_out) == 0:
             s.fin_sent = True
             s.phase = _S_LINGER
@@ -803,7 +785,7 @@ class HttpServer:
             s.upgraded = True
             s.phase = _S_IDLE
             ev: ServerEvent = ServerEvent(SE_UPGRADED, s.id)
-            self.evq_in.append(ev)
+            self._storage.evq_in.append(ev)
             return
         if s.sess.is_closed():
             s.closing = True
@@ -909,7 +891,7 @@ class HttpServer:
             if self.slots[p].pending() == 0:
                 self.slots[p].want_drained = False
                 ev: ServerEvent = ServerEvent(SE_DRAINED, conn_id)
-                self.evq_in.append(ev)
+                self._storage.evq_in.append(ev)
 
     def close(self, conn_id: int) -> None:
         """Drop a connection at once."""
@@ -1031,7 +1013,7 @@ class HttpServer:
                 if j < len(self.jobs):
                     self.jobs[j] = last_job
                 else:
-                    self.dead_jobs.append(last_job)
+                    self._storage.dead_jobs.append(last_job)
                 continue
             if self.jobs[j].memory and self.can_send(cid):
                 self._memory_step(j)
@@ -1091,10 +1073,5 @@ def plan_has_body(plan: ServePlan) -> bool:
 
 def http_listen(addr: str, cfg: ServerConfig) -> HttpServer:
     """Open a listening socket and make a server. Check ``ok()``."""
-    if cfg.reuseport:
-        options: SockOpts = SockOpts()
-        options.reuseport = 1
-        ln: Listener = listen_opts(addr, cfg.backlog, options)
-    else:
-        ln = listen_numeric(addr, cfg.backlog)
+    ln: Listener = listen_numeric(addr, cfg.backlog)
     return HttpServer(cfg.copy(), ln)

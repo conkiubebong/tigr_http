@@ -94,16 +94,11 @@ def _error_event(status: int, error: str) -> Event:
     return e
 
 
-class ServerConn:
-    """Server half of one HTTP/1.x connection."""
-
-    limits: Limits
-    buf: list[int]
+class _ServerConnScalars:
+    # Keep resource fields on ServerConn so the compiler emits its reference mask.
     pos: int
     eof: bool
     phase: int
-    framing: Framing
-    decoder: ChunkDecoder
     left: int
     keep_alive: bool
     head_request: bool
@@ -113,6 +108,15 @@ class ServerConn:
     body_complete: bool
     saw_bytes: bool
     out_left: int
+
+
+class ServerConn(_ServerConnScalars):
+    """Server half of one HTTP/1.x connection."""
+
+    limits: Limits
+    buf: list[int]
+    framing: Framing
+    decoder: ChunkDecoder
 
     def __init__(self, limits: Limits) -> None:
         self.decoder = ChunkDecoder(limits)
@@ -237,7 +241,7 @@ class ServerConn:
     def _poll_body(self) -> Event:
         kind: int = self.framing.kind
         if kind == FRAME_NONE:
-            return self._finish_body(Headers())
+            return self._finish_body()
         avail: int = len(self.buf) - self.pos
         if kind == FRAME_LENGTH:
             if avail == 0:
@@ -266,18 +270,18 @@ class ServerConn:
             ev2.data = out
             return ev2
         if self.decoder.done():
-            return self._finish_body(self.decoder.trailers)
+            end: Event = self._finish_body()
+            end.trailers = self.decoder.trailers.copy()
+            return end
         if self.eof:
             self.phase = PH_CLOSED
             return _error_event(400, "truncated-body")
         return Event(EV_NEED_DATA)
 
-    def _finish_body(self, trailers: Headers) -> Event:
+    def _finish_body(self) -> Event:
         self.phase = PH_RESPOND
         self.body_complete = True
-        ev: Event = Event(EV_END)
-        ev.trailers = trailers.copy()
-        return ev
+        return Event(EV_END)
 
     def interim_continue(self) -> list[int]:
         """Bytes of ``100 Continue``; send them after a HEAD event with

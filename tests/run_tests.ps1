@@ -81,14 +81,25 @@ Run-Step "strict test_optional (findings in tigr_http/ and tests/ only)" {
 foreach ($t in "core_test", "handler_test", "golden_test", "fuzz_test") {
     Run-Step "native $t" { & $Daomai build "tests/$t.tg" --path . --release -o "$work\$t.exe"; & "$work\$t.exe" }
 }
-Run-Step "native head_lifetime" {
-    $exe = Join-Path $work "head_lifetime.exe"
-    & $Daomai build tests/head_lifetime.tg --path . --debug --no-cache --mem-stats --mem-debug -o $exe
-    if ($LASTEXITCODE -ne 0) { return }
-    $result = & $exe 2>&1 | Out-String
-    Write-Host $result.Trim()
-    if ($LASTEXITCODE -eq 0 -and $result -notmatch 'mem: alloc=\d+ free=\d+ live=0 peak=') {
-        $global:LASTEXITCODE = 1
+foreach ($t in "head_lifetime", "conn_lifetime") {
+    Run-Step "native $t" {
+        $exe = Join-Path $work "$t.exe"
+        & $Daomai build "tests/$t.tg" --path . --debug --no-cache --mem-stats --mem-debug -o $exe
+        if ($LASTEXITCODE -ne 0) { return }
+        $previousErrorAction = $ErrorActionPreference
+        try {
+            # `--mem-stats` writes its report to stderr by design. PowerShell 7
+            # turns native stderr records into terminating errors while the
+            # suite's outer policy is Stop, even when the executable succeeds.
+            $ErrorActionPreference = 'Continue'
+            $result = & $exe 2>&1 | Out-String
+        } finally {
+            $ErrorActionPreference = $previousErrorAction
+        }
+        Write-Host $result.Trim()
+        if ($LASTEXITCODE -eq 0 -and $result -notmatch 'mem: alloc=\d+ free=\d+ live=0 peak=') {
+            $global:LASTEXITCODE = 1
+        }
     }
 }
 foreach ($t in "transport_probe", "client_probe") {

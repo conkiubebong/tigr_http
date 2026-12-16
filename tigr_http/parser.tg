@@ -534,7 +534,22 @@ CHUNK_ERROR: int = 6
 CHUNK_DATA_LF: int = 7
 
 
-class ChunkDecoder:
+class _ChunkDecoderScalars:
+    state: int
+    http_status: int
+    left: int
+    digits: int
+    size: int
+    tail_len: int
+    saw_cr: bool
+    total: int
+    trailer_bytes: int
+    max_body: int
+    max_ext: int
+    max_trailer: int
+
+
+class ChunkDecoder(_ChunkDecoderScalars):
     """Incremental decoder of a chunked body (RFC 9112 7.1).
 
     Call ``feed`` with whatever bytes arrived; decoded payload bytes are
@@ -543,21 +558,9 @@ class ChunkDecoder:
     skipped (bounded by ``max_chunk_ext_bytes``); trailers land in ``trailers``.
     """
 
-    state: int
     error: str
-    http_status: int
-    left: int
-    digits: int
-    size: int
-    tail_len: int
-    saw_cr: bool
-    total: int
     line: list[int]
-    trailer_bytes: int
     trailers: Headers
-    max_body: int
-    max_ext: int
-    max_trailer: int
     out: list[int]
 
     def __init__(self, limits: Limits) -> None:
