@@ -148,6 +148,7 @@ class ServerConfig:
     max_input_buffered: int
     backlog: int
     layered: bool
+    emit_open_events: bool
 
     def __init__(self) -> None:
         self.max_connections = 1024
@@ -167,6 +168,10 @@ class ServerConfig:
         self.max_input_buffered = 1048576
         self.backlog = 128
         self.layered = False
+        # Generic handlers may need SE_OPEN, but high-fan-out servers that do
+        # not inspect it can disable the extra event and avoid one event-loop
+        # turn per accepted connection.
+        self.emit_open_events = True
 
     def copy(self) -> ServerConfig:
         """An independent copy (a server keeps its own)."""
@@ -188,6 +193,7 @@ class ServerConfig:
         c.max_input_buffered = self.max_input_buffered
         c.backlog = self.backlog
         c.layered = self.layered
+        c.emit_open_events = self.emit_open_events
         return c
 
     def make_limits(self) -> Limits:
@@ -424,8 +430,9 @@ class HttpServer:
             s: _Slot = _Slot(cid, c, lim, now)
             self.slots.append(s)
             self.index[cid] = len(self.slots) - 1
-            ev: ServerEvent = ServerEvent(SE_OPEN, cid)
-            self.evq_in.append(ev)
+            if self.cfg.emit_open_events:
+                ev: ServerEvent = ServerEvent(SE_OPEN, cid)
+                self.evq_in.append(ev)
 
     def _reject(self, c: Conn) -> None:
         self.rejected += 1
