@@ -14,7 +14,7 @@
     "static files",
     "web server"
   ],
-  "latest": "v0.4.8",
+  "latest": "v0.4.9",
   "versions": {
     "v0.1.22": {
       "url": "https://github.com/conkiubebong/tigr-http/releases/download/v0.1.22/tigr-http-v0.1.22.zip",
@@ -118,6 +118,12 @@
     "v0.4.8": {
       "url": "https://github.com/conkiubebong/tigr_http/releases/download/v0.4.8/tigr_http-v0.4.8.zip",
       "sha256": "f01990f6323d16d2f3c3934d0bb0bf379e0e81e290e9ce9349d71fe88a44df58",
+      "date": "2026-12-17",
+      "dependencies": {}
+    },
+    "v0.4.9": {
+      "url": "https://github.com/conkiubebong/tigr_http/releases/download/v0.4.9/tigr_http-v0.4.9.zip",
+      "sha256": "f7cec575167475817e66669d99d7974813ba7a9def1fcb4d2ff19c71ba7ac03d",
       "date": "2026-12-17",
       "dependencies": {}
     }
