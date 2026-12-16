@@ -4,8 +4,17 @@
   "summary": "HTTP/1.1 with sans-IO parser, streaming bodies, multipart, ranges, server and client over tigr_net, static files, gzip, cookies and routing.",
   "domain": "http-web",
   "use_when": "Serve or call HTTP/1.1 natively; needs tigr_net sockets and a native build, and for HTTP/2 use tigr_http2.",
-  "keywords": ["http", "http/1.1", "server", "client", "multipart", "routing", "static files", "web server"],
-  "latest": "v0.4.0",
+  "keywords": [
+    "http",
+    "http/1.1",
+    "server",
+    "client",
+    "multipart",
+    "routing",
+    "static files",
+    "web server"
+  ],
+  "latest": "v0.4.1",
   "versions": {
     "v0.1.22": {
       "url": "https://github.com/conkiubebong/tigr-http/releases/download/v0.1.22/tigr-http-v0.1.22.zip",
@@ -40,12 +49,24 @@
         "tigr_fs": "v0.2.0",
         "tigr_net": "v0.3.0"
       }
+    },
+    "v0.4.1": {
+      "url": "https://github.com/conkiubebong/tigr_http/releases/download/v0.4.1/tigr_http-v0.4.1.zip",
+      "sha256": "80805d45475f39596899146cd583c800f89ea4a1185295fd5bdbd64b8aa2beec",
+      "date": "2026-12-16",
+      "dependencies": {
+        "tigr_net": "v0.3.1",
+        "tigr_fs": "v0.2.0",
+        "tigr_compression": "v0.3.1",
+        "tigr_cookie": "v0.2.1"
+      }
     }
   },
   "imports": [
     "tigr_http"
   ],
   "verified_targets": [
-    "windows-x64"
+    "windows-x64",
+    "linux-x64"
   ]
 }
