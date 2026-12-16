@@ -578,6 +578,24 @@ class ChunkDecoder:
         self.error = error
         self.http_status = status
 
+    def reset(self, limits: Limits) -> None:
+        """Reset a decoder in place so pooled HTTP slots reuse the parser."""
+        self.state = CHUNK_SIZE
+        self.error = ""
+        self.http_status = 0
+        self.left = 0
+        self.digits = 0
+        self.size = 0
+        self.tail_len = 0
+        self.saw_cr = False
+        self.total = 0
+        self.line = []
+        self.trailer_bytes = 0
+        self.trailers = Headers()
+        self.max_body = limits.request_body_cap()
+        self.max_ext = limits.max_chunk_ext_bytes
+        self.max_trailer = limits.max_trailer_bytes
+
     def _size_line_done(self) -> None:
         if self.digits == 0:
             self._fail("chunk-size", 400)

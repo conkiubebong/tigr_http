@@ -282,6 +282,28 @@ class _Slot:
     def pending(self) -> int:
         return len(self.outq) - self.outpos
 
+    def reset(self, id: int, conn: Conn, limits: Limits, now: int) -> None:
+        """Rebind a pooled slot without allocating a new HTTP parser."""
+        self.id = id
+        self.conn = conn
+        self.sess.reset(limits)
+        self.outpos = 0
+        self.phase = _S_IDLE
+        self.streamed = False
+        self.served = 0
+        self.closing = False
+        self.fin_sent = False
+        self.peer_eof = False
+        self.start_ms = now
+        self.since_ms = now
+        self.last_read_ms = now
+        self.last_write_ms = now
+        self.linger_until = 0
+        self.cipher_flag = False
+        self.plain_flag = False
+        self.want_drained = False
+        self.upgraded = False
+
 
 class HttpServer:
     """The listening socket, the connections and the event queue."""
@@ -304,6 +326,7 @@ class HttpServer:
     jobs: list[ServeJob]
     dead_slots: list[_Slot]
     dead_jobs: list[ServeJob]
+    free_slots: list[_Slot]
 
     def __init__(self, cfg: ServerConfig, listener: Listener) -> None:
         self.poller = Poller()
@@ -326,6 +349,7 @@ class HttpServer:
         self.jobs = []
         self.dead_slots = []
         self.dead_jobs = []
+        self.free_slots = []
 
     def ok(self) -> bool:
         """False when the listening socket could not be opened."""
@@ -398,12 +422,14 @@ class HttpServer:
         return -1
 
     def _remove(self, pos: int) -> None:
-        cid: int = self.slots[pos].id
+        removed: _Slot = self.slots[pos]
+        cid: int = removed.id
         if not self.slots[pos].conn.closed:
             self.poller.remove(self.slots[pos].conn.fd)
             self.slots[pos].conn.close()
         del self.index[cid]
         last: _Slot = self.slots.pop()
+        self.free_slots.append(removed)
         if pos < len(self.slots):
             self.index[last.id] = pos
             self.slots[pos] = last
@@ -433,7 +459,11 @@ class HttpServer:
             self.next_id += 1
             self.poller.add(c.fd, cid, READABLE)
             lim: Limits = self.cfg.make_limits()
-            s: _Slot = _Slot(cid, c, lim, now)
+            if len(self.free_slots) > 0:
+                s: _Slot = self.free_slots.pop()
+                s.reset(cid, c, lim, now)
+            else:
+                s = _Slot(cid, c, lim, now)
             self.slots.append(s)
             self.index[cid] = len(self.slots) - 1
             if self.cfg.emit_open_events:

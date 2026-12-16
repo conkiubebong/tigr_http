@@ -116,7 +116,7 @@ class ServerConn:
 
     def __init__(self, limits: Limits) -> None:
         self.decoder = ChunkDecoder(limits)
-        self.limits = limits
+        self.limits = limits.copy()
         self.out_left = 0
         self.buf = []
         self.pos = 0
@@ -131,6 +131,23 @@ class ServerConn:
         self.served = 0
         self.body_complete = True
         self.saw_bytes = False
+
+    def reset(self, limits: Limits) -> None:
+        """Reuse this parser for a newly accepted HTTP connection."""
+        self.limits = limits.copy()
+        self.pos = 0
+        self.eof = False
+        self.phase = PH_HEAD
+        self.left = 0
+        self.keep_alive = True
+        self.head_request = False
+        self.minor = 1
+        self.close_after = False
+        self.served = 0
+        self.body_complete = True
+        self.saw_bytes = False
+        self.out_left = 0
+        self.decoder.reset(limits)
 
     def receive(self, data: list[int]) -> None:
         """Hand over bytes read from the peer."""
