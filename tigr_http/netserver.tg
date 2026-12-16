@@ -702,7 +702,13 @@ class HttpServer:
                     self._remove(i)
             elif s.pending() > 0 and now - s.last_write_ms > self.cfg.write_timeout_ms:
                 self._remove(i)
-            elif ph == _S_IDLE and now - s.since_ms > self.cfg.idle_timeout_ms:
+            # A 101 response temporarily uses the HTTP slot in the idle
+            # phase until the application consumes SE_UPGRADED and detaches
+            # it.  Do not apply the ordinary HTTP keep-alive timeout here:
+            # under a large concurrent handshake burst, queued upgrade
+            # events can legitimately take longer than idle_timeout_ms to
+            # drain, and closing those sockets resets healthy WebSockets.
+            elif ph == _S_IDLE and not s.upgraded and now - s.since_ms > self.cfg.idle_timeout_ms:
                 self._remove(i)
             elif ph == _S_HEAD and now - s.since_ms > self.cfg.head_timeout_ms:
                 self._timeout_408(i)
