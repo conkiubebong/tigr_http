@@ -40,7 +40,7 @@ socket go in with ``queue_cipher_out``. A TLS engine (tigr_tls ``Connection``) s
 between the two in a few lines. The core never imports TLS.
 """
 
-from tigr_net import Conn, Listener, Poller, listen_numeric, now_ms, err_name
+from tigr_net import Conn, Listener, Poller, SockOpts, listen_numeric, listen_opts, now_ms, err_name
 from tigr_net import READABLE, WRITABLE, EV_READ, EV_WRITE, EV_ERROR, EV_HUP
 from tigr_net import NET_E_WOULDBLOCK, NET_E_INTR
 from tigr_http.conn import (
@@ -149,6 +149,9 @@ class ServerConfig:
     backlog: int
     layered: bool
     emit_open_events: bool
+    # Kept for source compatibility with tigr_http <=0.4.5.  Linux callers
+    # may request SO_REUSEPORT; Windows returns the module's unsupported error.
+    reuseport: bool
 
     def __init__(self) -> None:
         self.max_connections = 1024
@@ -172,6 +175,7 @@ class ServerConfig:
         # not inspect it can disable the extra event and avoid one event-loop
         # turn per accepted connection.
         self.emit_open_events = True
+        self.reuseport = False
 
     def copy(self) -> ServerConfig:
         """An independent copy (a server keeps its own)."""
@@ -194,6 +198,7 @@ class ServerConfig:
         c.backlog = self.backlog
         c.layered = self.layered
         c.emit_open_events = self.emit_open_events
+        c.reuseport = self.reuseport
         return c
 
     def make_limits(self) -> Limits:
@@ -316,6 +321,11 @@ class HttpServer(_HttpServerScalars):
     slots: list[_Slot]
     index: dict[int, int]
     jobs: list[ServeJob]
+    # Compatibility aliases for consumers that inspect queue/job storage.
+    # They point at _storage's lists and are refreshed whenever poll resets a
+    # completed batch.
+    evq_in: list[ServerEvent]
+    dead_jobs: list[ServeJob]
 
     def __init__(self, cfg: ServerConfig, listener: Listener) -> None:
         self._storage = _HttpServerStorage()
@@ -333,6 +343,8 @@ class HttpServer(_HttpServerScalars):
         self.rejected = 0
         self.requests = 0
         self.jobs = []
+        self.evq_in = self._storage.evq_in
+        self.dead_jobs = self._storage.dead_jobs
 
     def ok(self) -> bool:
         """False when the listening socket could not be opened."""
@@ -362,6 +374,7 @@ class HttpServer(_HttpServerScalars):
         when there is none). Call it again and again; it is the loop of the server."""
         self._storage.dead_slots = []
         self._storage.dead_jobs = []
+        self.dead_jobs = self._storage.dead_jobs
         ev: ServerEvent = self._pop_event()
         if ev.kind != SE_NONE:
             return ev
@@ -1073,5 +1086,10 @@ def plan_has_body(plan: ServePlan) -> bool:
 
 def http_listen(addr: str, cfg: ServerConfig) -> HttpServer:
     """Open a listening socket and make a server. Check ``ok()``."""
-    ln: Listener = listen_numeric(addr, cfg.backlog)
+    if cfg.reuseport:
+        options: SockOpts = SockOpts()
+        options.reuseport = 1
+        ln: Listener = listen_opts(addr, cfg.backlog, options)
+    else:
+        ln = listen_numeric(addr, cfg.backlog)
     return HttpServer(cfg.copy(), ln)
