@@ -1,0 +1,23 @@
+"""A borrowed parameter may be unbound without releasing the caller's value."""
+
+
+class Box:
+    value: list[int]
+
+    def __init__(self) -> None:
+        self.value = [1, 2, 3]
+
+
+def unbind(value: Box) -> None:
+    # Parameters are borrowed.  This must not release the caller's Box.
+    del value
+
+
+def main() -> None:
+    box: Box = Box()
+    unbind(box)
+    assert len(box.value) == 3
+    del box
+
+
+main()

@@ -81,7 +81,7 @@ Run-Step "strict test_optional (findings in tigr_http/ and tests/ only)" {
 foreach ($t in "core_test", "handler_test", "golden_test", "fuzz_test") {
     Run-Step "native $t" { & $Daomai build "tests/$t.tg" --path . --release -o "$work\$t.exe"; & "$work\$t.exe" }
 }
-foreach ($t in "head_lifetime", "conn_lifetime") {
+foreach ($t in "head_lifetime", "conn_lifetime", "borrowed_del") {
     Run-Step "native $t" {
         $exe = Join-Path $work "$t.exe"
         & $Daomai build "tests/$t.tg" --path . --debug --no-cache --mem-stats --mem-debug -o $exe
