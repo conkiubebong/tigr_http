@@ -326,7 +326,6 @@ class ServerConn(_ServerConnScalars):
         if resp.status == 101:
             out101: list[int] = serialize_response_head(resp, -1, False, False)
             self._finish_response(101)
-            del resp
             return out101
         close: bool = self.close_after or not self.keep_alive
         if not self.body_complete:
@@ -340,7 +339,6 @@ class ServerConn(_ServerConnScalars):
         if status_allows_body(resp.status) and not self.head_request:
             append_bytes(head, resp.body)
         self._finish_response(resp.status)
-        del resp
         return head
 
     def _with_keep_alive(self, resp: Response) -> list[int]:
