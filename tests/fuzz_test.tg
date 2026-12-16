@@ -46,7 +46,11 @@ def small_limits() -> Limits:
 def server_signature(data: list[int], piece: int) -> str:
     """Run the bytes through a server connection in pieces of ``piece`` bytes
     (0 means all at once), answering every request with 204, and summarize."""
-    c: ServerConn = ServerConn(small_limits())
+    # Owned constructor arguments must stay bound for the connection lifetime.
+    # Passing small_limits() directly lets the temporary be reclaimed while
+    # ServerConn still references its Limits fields.
+    limits: Limits = small_limits()
+    c: ServerConn = ServerConn(limits)
     sig: list[str] = []
     pos: int = 0
     n: int = len(data)
@@ -94,7 +98,9 @@ def server_signature(data: list[int], piece: int) -> str:
 
 
 def client_signature(data: list[int], piece: int) -> str:
-    c: ClientConn = ClientConn(small_limits())
+    # Keep the owned Limits value alive for ClientConn as well.
+    limits: Limits = small_limits()
+    c: ClientConn = ClientConn(limits)
     from tigr_http.message import Request
     req: Request = Request("GET", "/", "HTTP/1.1")
     req.headers.add("Host", "h")

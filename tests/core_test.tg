@@ -133,7 +133,8 @@ def test_responses() -> None:
 
 def test_chunked_incremental() -> None:
     wire: list[int] = bytes_of("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n5;ext=1\r\nhello\r\nA\r\n0123456789\r\n0\r\nX-A: b\r\n\r\n")
-    c: ServerConn = ServerConn(lim())
+    l_chunk: Limits = lim()
+    c: ServerConn = ServerConn(l_chunk)
     body: list[int] = []
     ended: bool = False
     trailer: str = ""
@@ -172,7 +173,8 @@ def test_encode_chunked() -> None:
     pre: list[int] = bytes_of("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n")
     for b in enc:
         pre.append(b)
-    p: Parsed = parse_request_bytes(pre, lim())
+    l_roundtrip: Limits = lim()
+    p: Parsed = parse_request_bytes(pre, l_roundtrip)
     check(p.state == P_OK and len(p.request.body) == 100 and p.request.body[99] == 99, "encode_chunked_body round trip")
 
 
@@ -191,7 +193,8 @@ def drain(c: ServerConn) -> int:
 
 
 def test_keepalive_and_pipelining() -> None:
-    c: ServerConn = ServerConn(lim())
+    l_keep: Limits = lim()
+    c: ServerConn = ServerConn(l_keep)
     c.receive(bytes_of("GET /a HTTP/1.1\r\nHost: h\r\n\r\nGET /b HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\nGET /c HTTP/1.1\r\n\r\n"))
     e: Event = c.poll()
     check(e.kind == EV_HEAD and e.request.target == "/a", "first pipelined head")
@@ -210,13 +213,15 @@ def test_keepalive_and_pipelining() -> None:
     check(c.is_closed(), "connection closed after Connection: close")
     e = c.poll()
     check(e.kind == EV_CLOSED, "no third request is read")
-    c2: ServerConn = ServerConn(lim())
+    l_keep2: Limits = lim()
+    c2: ServerConn = ServerConn(l_keep2)
     c2.receive(bytes_of("GET / HTTP/1.0\r\n\r\n"))
     e = c2.poll()
     e = c2.poll()
     out = c2.respond(text_response(200, "x"))
     check(c2.is_closed(), "HTTP/1.0 closes by default")
-    c3: ServerConn = ServerConn(lim())
+    l_keep3: Limits = lim()
+    c3: ServerConn = ServerConn(l_keep3)
     c3.receive(bytes_of("GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n"))
     e = c3.poll()
     e = c3.poll()
@@ -225,21 +230,24 @@ def test_keepalive_and_pipelining() -> None:
 
 
 def test_head_and_bodyless() -> None:
-    c: ServerConn = ServerConn(lim())
+    l_head: Limits = lim()
+    c: ServerConn = ServerConn(l_head)
     c.receive(bytes_of("HEAD / HTTP/1.1\r\n\r\n"))
     c.poll()
     c.poll()
     out: list[int] = c.respond(text_response(200, "hello"))
     txt: str = decode_all(out)
     check("Content-Length: 5\r\n" in txt and txt.endswith("\r\n\r\n"), "HEAD keeps the length and drops the body")
-    c = ServerConn(lim())
+    l_head2: Limits = lim()
+    c = ServerConn(l_head2)
     c.receive(bytes_of("GET / HTTP/1.1\r\n\r\n"))
     c.poll()
     c.poll()
     r: Response = Response(204)
     out = c.respond(r)
     check("Content-Length" not in decode_all(out), "204 carries no length")
-    c = ServerConn(lim())
+    l_head3: Limits = lim()
+    c = ServerConn(l_head3)
     c.receive(bytes_of("GET / HTTP/1.1\r\n\r\n"))
     c.poll()
     c.poll()
@@ -250,7 +258,8 @@ def test_head_and_bodyless() -> None:
 
 
 def test_bad_response_rejected() -> None:
-    c: ServerConn = ServerConn(lim())
+    l_bad: Limits = lim()
+    c: ServerConn = ServerConn(l_bad)
     c.receive(bytes_of("GET / HTTP/1.1\r\n\r\n"))
     c.poll()
     c.poll()
@@ -262,7 +271,8 @@ def test_bad_response_rejected() -> None:
 
 
 def test_pull_session() -> None:
-    s: PullSession = PullSession(lim())
+    l_pull: Limits = lim()
+    s: PullSession = PullSession(l_pull)
     out: list[int] = s.feed(bytes_of("POST / HTTP/1.1\r\nExpect: 100-continue\r\nContent-Length: 3\r\n\r\n"))
     check(decode_all(out) == "HTTP/1.1 100 Continue\r\n\r\n", "100 Continue sent when the head arrives")
     check(s.next_request().method == "", "request not complete yet")
@@ -276,25 +286,30 @@ def test_pull_session() -> None:
     check(r.method == "GET" and r.target == "/two", "second pipelined request after the first answer")
     out = s.respond(text_response(200, "two"))
     check(not s.closed(), "keep-alive")
-    s2: PullSession = PullSession(lim())
+    l_pull2: Limits = lim()
+    s2: PullSession = PullSession(l_pull2)
     out = s2.feed(bytes_of("BAD\r\n\r\n"))
     check(decode_all(out).startswith("HTTP/1.1 400 Bad Request") and "Connection: close" in decode_all(out), "malformed request answered 400 and closed")
     check(s2.closed(), "session closed after a parse error")
-    s3: PullSession = PullSession(lim())
+    l_pull3: Limits = lim()
+    s3: PullSession = PullSession(l_pull3)
     out = s3.feed(bytes_of("GET / HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 4\r\n\r\n"))
     check(decode_all(out).startswith("HTTP/1.1 400"), "TE with CL is refused")
-    s4: PullSession = PullSession(lim())
+    l_pull4: Limits = lim()
+    s4: PullSession = PullSession(l_pull4)
     out = s4.feed(bytes_of("GET / HTTP/1.1\r\nHo"))
     check(len(out) == 0 and not s4.closed(), "partial head waits")
     out = s4.feed_eof()
     check(s4.closed(), "EOF inside a head closes")
-    s5: PullSession = PullSession(lim())
+    l_pull5: Limits = lim()
+    s5: PullSession = PullSession(l_pull5)
     s5.feed(bytes_of("POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n"))
     out = s5.feed([])
     check(s5.closed(), "oversized declared body closes after the 413")
 
 def test_upgrade() -> None:
-    s: PullSession = PullSession(lim())
+    l_upgrade: Limits = lim()
+    s: PullSession = PullSession(l_upgrade)
     c: ServerConn = s.conn
     c.receive(bytes_of("GET /ws HTTP/1.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"))
     c.receive([129, 0])
@@ -311,7 +326,8 @@ def test_upgrade() -> None:
 
 
 def test_streaming_response() -> None:
-    c: ServerConn = ServerConn(lim())
+    l_stream: Limits = lim()
+    c: ServerConn = ServerConn(l_stream)
     c.receive(bytes_of("GET / HTTP/1.1\r\n\r\n"))
     c.poll()
     c.poll()
@@ -321,7 +337,8 @@ def test_streaming_response() -> None:
     d2: list[int] = c.respond_stream_end(Headers())
     check(decode_all(d1) == "3\r\nabc\r\n" and decode_all(d2) == "0\r\n\r\n", "stream pieces")
     check(not c.is_closed(), "keep-alive after a chunked response")
-    c = ServerConn(lim())
+    l_stream2: Limits = lim()
+    c = ServerConn(l_stream2)
     c.receive(bytes_of("GET / HTTP/1.0\r\n\r\n"))
     c.poll()
     c.poll()
@@ -338,7 +355,8 @@ def test_client() -> None:
     req: Request = Request("POST", "/p", "HTTP/1.1")
     req.headers.add("Host", "h")
     req.body = [0, 255, 10]
-    s: ClientSession = ClientSession(lim())
+    l_client: Limits = lim()
+    s: ClientSession = ClientSession(l_client)
     out: list[int] = s.start(req)
     head_part: list[int] = out[0:len(out) - 3]
     check(len(out) > 0 and "Content-Length: 3\r\n" in decode_all(head_part), "client request has the byte length")
@@ -348,17 +366,20 @@ def test_client() -> None:
     s.feed(bytes_of("0\r\n\r\n"))
     check(s.done() and decode_all(s.response.body) == "abc" and s.response.status == 200, "chunked response read")
     check(s.reusable(), "connection reusable after keep-alive response")
-    s2: ClientSession = ClientSession(lim())
+    l_client2: Limits = lim()
+    s2: ClientSession = ClientSession(l_client2)
     s2.start(req)
     s2.feed(bytes_of("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc"))
     s2.feed_eof()
     check(s2.failed() and s2.error == "truncated-body", "truncated body is an error")
-    s3: ClientSession = ClientSession(lim())
+    l_client3: Limits = lim()
+    s3: ClientSession = ClientSession(l_client3)
     s3.start(req)
     s3.feed(bytes_of("HTTP/1.0 200 OK\r\n\r\nabc"))
     s3.feed_eof()
     check(s3.done() and decode_all(s3.response.body) == "abc" and not s3.reusable(), "close-delimited response")
-    s4: ClientSession = ClientSession(lim())
+    l_client4: Limits = lim()
+    s4: ClientSession = ClientSession(l_client4)
     bad: Request = Request("GET", "/a b", "HTTP/1.1")
     check(len(s4.start(bad)) == 0 and s4.failed(), "invalid request refused")
     t: Target = split_url("http://example.com:8080/a/b?c=d#f")

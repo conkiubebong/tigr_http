@@ -483,8 +483,10 @@ class ClientConn:
     reusable_flag: bool
 
     def __init__(self, limits: Limits) -> None:
-        self.decoder = ChunkDecoder(limits)
-        self.limits = limits
+        # Keep an owned copy: callers commonly pass a temporary ``Limits``
+        # value, and the connection/decoder outlive the constructor call.
+        self.limits = limits.copy()
+        self.decoder = ChunkDecoder(self.limits)
         self.buf = []
         self.pos = 0
         self.eof = False
