@@ -1,0 +1,50 @@
+import sys
+from tigr_http.fnserver import FnMux
+from tigr_http.message import Request, Response, text_response
+
+
+def health(req: Request) -> Response:
+    return text_response(200, "ok\n")
+
+
+def item(req: Request) -> Response:
+    return text_response(200, req.param("id") + "\n")
+
+
+def main() -> int:
+    mux: FnMux = FnMux()
+    if not mux.get("/health", health):
+        return 1
+    if not mux.get("/items/{id}", item):
+        return 2
+    ok: Request = Request("GET", "/health")
+    answer: Response = mux.serve(ok)
+    if answer.body_text() != "ok\n":
+        return 3
+    del answer
+    captured: Request = Request("GET", "/items/42")
+    answer = mux.serve(captured)
+    if answer.body_text() != "42\n":
+        return 4
+    del answer
+    wrong: Request = Request("POST", "/health")
+    answer = mux.serve(wrong)
+    if answer.status != 405:
+        return 5
+    del answer
+    missing: Request = Request("GET", "/none")
+    answer = mux.serve(missing)
+    if answer.status != 404:
+        return 6
+    del answer
+    del ok
+    del captured
+    del wrong
+    del missing
+    mux.handlers = []
+    del mux
+    print("fnserver checks passed")
+    return 0
+
+
+sys.exit(main())

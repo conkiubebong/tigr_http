@@ -5,6 +5,7 @@
 - [Client](client.md): the tigr_net client, the sans-IO client session, the built-in `net` helpers.
 - [Protocol core](protocol.md): messages, headers, connection state machines, pull session.
 - [Routing and handlers](routing.md): `Router`, `Handler`, `Mux`, middleware.
+- [Function routing](function-routing.md): `FnMux` for function values and closures.
 - [Multipart](multipart.md): `multipart/form-data` reading and writing.
 - [Content and static files](content.md): ranges, conditional requests, static files.
 - [Compression](compression.md): gzip and `Accept-Encoding`.

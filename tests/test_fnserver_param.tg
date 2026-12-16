@@ -1,0 +1,19 @@
+import sys
+from tigr_http.fnserver import FnMux
+from tigr_http.message import Request, Response, text_response
+
+def item(req: Request) -> Response:
+    return text_response(200, req.param("id") + "\n")
+
+def main() -> int:
+    mux: FnMux = FnMux()
+    mux.get("/items/{id}", item)
+    req: Request = Request("GET", "/items/42")
+    res: Response = mux.serve(req)
+    del res
+    del req
+    mux.handlers = []
+    del mux
+    return 0
+
+sys.exit(main())

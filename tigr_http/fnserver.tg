@@ -1,0 +1,61 @@
+"""Function-valued HTTP routing for applications without virtual methods.
+
+``FnMux`` is the small bridge needed by application ports that naturally have
+top-level or closure handlers. It uses the same deterministic ``Router`` as
+``Mux`` but stores ``Callable[[Request], Response]`` values, so callers can
+compose handlers without an inheritance hierarchy. It owns the function values
+until the mux is released.
+"""
+
+from typing import Callable
+from tigr_http.router import RouteMatch, Router
+from tigr_http.message import Request, Response, text_response
+
+
+class FnMux:
+    """A method/path router whose handlers are ordinary Tigr function values."""
+
+    router: Router
+    handlers: list[Callable[[Request], Response]]
+    reserved: int
+
+    def __init__(self) -> None:
+        self.router = Router()
+        self.handlers = []
+        self.reserved = 0
+
+    def route(self, method: str, pattern: str, handler: Callable[[Request], Response]) -> bool:
+        """Register one handler; return false for an invalid/conflicting route."""
+        if not self.router.add(method, pattern, self.reserved):
+            return False
+        self.handlers.append(handler)
+        self.reserved += 1
+        return True
+
+    def get(self, pattern: str, handler: Callable[[Request], Response]) -> bool:
+        return self.route("GET", pattern, handler)
+
+    def post(self, pattern: str, handler: Callable[[Request], Response]) -> bool:
+        return self.route("POST", pattern, handler)
+
+    def put(self, pattern: str, handler: Callable[[Request], Response]) -> bool:
+        return self.route("PUT", pattern, handler)
+
+    def delete(self, pattern: str, handler: Callable[[Request], Response]) -> bool:
+        return self.route("DELETE", pattern, handler)
+
+    def serve(self, req: Request) -> Response:
+        """Dispatch a request, including 405/Allow and an empty 404 fallback."""
+        match: RouteMatch = self.router.resolve(req.method, req.path())
+        if match.status == 200:
+            req.params = match.params
+            if match.handler_id >= 0 and match.handler_id < len(self.handlers):
+                return self.handlers[match.handler_id](req)
+            return text_response(500, "500 handler missing\n")
+        if match.status == 405:
+            result: Response = text_response(405, "405 method not allowed\n")
+            result.headers.add("Allow", match.allow)
+            return result
+        if match.status == 400:
+            return text_response(400, "400 bad request\n")
+        return text_response(404, "404 page not found\n")

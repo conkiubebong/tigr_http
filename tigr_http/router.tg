@@ -225,5 +225,9 @@ class Router:
         if selected < 0:
             return RouteMatch(405, -1, params, ", ".join(methods))
         route = self.routes[selected]
-        return RouteMatch(200, route.handler_id, route.captures(parts), "")
+        # Keep the captured map in a named owner before passing it into the
+        # result object.  Passing ``route.captures(parts)`` directly leaves the
+        # temporary map and its captured strings live on native ownership paths.
+        captured: dict[str, str] = route.captures(parts)
+        return RouteMatch(200, route.handler_id, captured, "")
 

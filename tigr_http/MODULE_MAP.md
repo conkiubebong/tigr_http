@@ -334,6 +334,10 @@ Verified targets: windows-x64 (everything) and linux-x64 (everything except `str
 - `tigr_http/serve.tg` — `percent_decode_path(text: str) -> list[int]`
 - `tigr_http/serve.tg` — `clean_url_path(url_path: str) -> str`
 - `tigr_http/server.tg` — class `Handler`
+- `tigr_http/fnserver.tg` — class `FnMux`
+- `tigr_http/fnserver.tg` — `FnMux.route(self, method: str, pattern: str, handler: Callable[[Request], Response]) -> bool`
+- `tigr_http/fnserver.tg` — `FnMux.get/post/put/delete(self, pattern: str, handler: Callable[[Request], Response]) -> bool`
+- `tigr_http/fnserver.tg` — `FnMux.serve(self, req: Request) -> Response`
 - `tigr_http/server.tg` — `Handler.serve(self, req: Request) -> Response`
 - `tigr_http/server.tg` — class `NotFound`
 - `tigr_http/server.tg` — `NotFound.serve(self, req: Request) -> Response`
