@@ -413,7 +413,12 @@ class HttpServer(_HttpServerScalars):
         return self._pop_event()
 
     def _pop_event(self) -> ServerEvent:
-        if len(self._storage.evq_out) == 0:
+        # ``evq_in`` is append-ordered, while Tigr lists only expose a
+        # tail-pop.  Always reverse into ``evq_out`` before popping so a
+        # streamed request is observed HEAD, DATA..., END.  Returning the
+        # first tail element directly used LIFO ordering and could deliver
+        # END before HEAD, silently dropping the JSON prefix/body chunks.
+        if len(self._storage.evq_out) == 0 and len(self._storage.evq_in) > 0:
             while len(self._storage.evq_in) > 0:
                 moved: ServerEvent = self._storage.evq_in.pop()
                 self._storage.evq_out.append(moved)
