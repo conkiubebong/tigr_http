@@ -321,6 +321,11 @@ class HttpServer(_HttpServerScalars):
     slots: list[_Slot]
     index: dict[int, int]
     jobs: list[ServeJob]
+    # Compatibility views retained for consumers that inspect the staging
+    # queues directly.  They alias _storage and are refreshed when a poll
+    # cycle replaces a completed batch.
+    evq_in: list[ServerEvent]
+    dead_jobs: list[ServeJob]
 
     def __init__(self, cfg: ServerConfig, listener: Listener) -> None:
         self._storage = _HttpServerStorage()
@@ -338,6 +343,8 @@ class HttpServer(_HttpServerScalars):
         self.rejected = 0
         self.requests = 0
         self.jobs = []
+        self.evq_in = self._storage.evq_in
+        self.dead_jobs = self._storage.dead_jobs
 
     def ok(self) -> bool:
         """False when the listening socket could not be opened."""
@@ -365,8 +372,17 @@ class HttpServer(_HttpServerScalars):
     def poll(self, timeout_ms: int) -> ServerEvent:
         """Do I/O for up to ``timeout_ms`` and return the next event (kind SE_NONE
         when there is none). Call it again and again; it is the loop of the server."""
-        self._storage.dead_slots = []
-        self._storage.dead_jobs = []
+        # Drain completed objects before replacing the short-lived staging lists.
+        # Field assignment of a counted list deliberately does not release its
+        # displaced elements (the field may be borrowed), so replacing these
+        # lists here would retain every closed Conn/ServeJob until process exit.
+        while len(self._storage.dead_slots) > 0:
+            dead_slot: _Slot = self._storage.dead_slots.pop()
+            del dead_slot
+        while len(self._storage.dead_jobs) > 0:
+            dead_job: ServeJob = self._storage.dead_jobs.pop()
+            del dead_job
+        self.dead_jobs = self._storage.dead_jobs
         ev: ServerEvent = self._pop_event()
         if ev.kind != SE_NONE:
             return ev
