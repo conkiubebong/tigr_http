@@ -295,20 +295,16 @@ class _HttpServerScalars:
 
 
 class _HttpServerStorage:
-    evq_in: list[ServerEvent]
     evq_out: list[ServerEvent]
     rbuf: list[u8]
     wbuf: list[u8]
     dead_slots: list[_Slot]
-    dead_jobs: list[ServeJob]
 
     def __init__(self) -> None:
-        self.evq_in = []
         self.evq_out = []
         self.rbuf = _zeros(_CHUNK)
         self.wbuf = _zeros(_CHUNK)
         self.dead_slots = []
-        self.dead_jobs = []
 
 
 class HttpServer(_HttpServerScalars):
@@ -322,8 +318,7 @@ class HttpServer(_HttpServerScalars):
     index: dict[int, int]
     jobs: list[ServeJob]
     # Compatibility views retained for consumers that inspect the staging
-    # queues directly.  They alias _storage and are refreshed when a poll
-    # cycle replaces a completed batch.
+    # queues directly.
     evq_in: list[ServerEvent]
     dead_jobs: list[ServeJob]
 
@@ -343,8 +338,8 @@ class HttpServer(_HttpServerScalars):
         self.rejected = 0
         self.requests = 0
         self.jobs = []
-        self.evq_in = self._storage.evq_in
-        self.dead_jobs = self._storage.dead_jobs
+        self.evq_in = []
+        self.dead_jobs = []
 
     def ok(self) -> bool:
         """False when the listening socket could not be opened."""
@@ -379,10 +374,9 @@ class HttpServer(_HttpServerScalars):
         while len(self._storage.dead_slots) > 0:
             dead_slot: _Slot = self._storage.dead_slots.pop()
             del dead_slot
-        while len(self._storage.dead_jobs) > 0:
-            dead_job: ServeJob = self._storage.dead_jobs.pop()
+        while len(self.dead_jobs) > 0:
+            dead_job: ServeJob = self.dead_jobs.pop()
             del dead_job
-        self.dead_jobs = self._storage.dead_jobs
         ev: ServerEvent = self._pop_event()
         if ev.kind != SE_NONE:
             return ev
@@ -418,9 +412,9 @@ class HttpServer(_HttpServerScalars):
         # streamed request is observed HEAD, DATA..., END.  Returning the
         # first tail element directly used LIFO ordering and could deliver
         # END before HEAD, silently dropping the JSON prefix/body chunks.
-        if len(self._storage.evq_out) == 0 and len(self._storage.evq_in) > 0:
-            while len(self._storage.evq_in) > 0:
-                moved: ServerEvent = self._storage.evq_in.pop()
+        if len(self._storage.evq_out) == 0 and len(self.evq_in) > 0:
+            while len(self.evq_in) > 0:
+                moved: ServerEvent = self.evq_in.pop()
                 self._storage.evq_out.append(moved)
         if len(self._storage.evq_out) > 0:
             return self._storage.evq_out.pop()
@@ -448,7 +442,7 @@ class HttpServer(_HttpServerScalars):
         else:
             self._storage.dead_slots.append(last)
         ev: ServerEvent = ServerEvent(SE_CLOSED, cid)
-        self._storage.evq_in.append(ev)
+        self.evq_in.append(ev)
 
     def _close_slot(self, conn_id: int) -> None:
         p: int = self._find(conn_id)
@@ -476,7 +470,7 @@ class HttpServer(_HttpServerScalars):
             self.index[cid] = len(self.slots) - 1
             if self.cfg.emit_open_events:
                 ev: ServerEvent = ServerEvent(SE_OPEN, cid)
-                self._storage.evq_in.append(ev)
+                self.evq_in.append(ev)
 
     def _reject(self, c: Conn) -> None:
         self.rejected += 1
@@ -549,7 +543,7 @@ class HttpServer(_HttpServerScalars):
             if not self.slots[p].cipher_flag:
                 self.slots[p].cipher_flag = True
                 ev: ServerEvent = ServerEvent(SE_CIPHER, self.slots[p].id)
-                self._storage.evq_in.append(ev)
+                self.evq_in.append(ev)
             return
         self._ingest(p, data)
 
@@ -558,7 +552,7 @@ class HttpServer(_HttpServerScalars):
         s.peer_eof = True
         if self.cfg.layered:
             ev: ServerEvent = ServerEvent(SE_CIPHER, s.id)
-            self._storage.evq_in.append(ev)
+            self.evq_in.append(ev)
             return
         self._ingest_eof(p)
 
@@ -633,7 +627,7 @@ class HttpServer(_HttpServerScalars):
                     hev: ServerEvent = ServerEvent(SE_HEAD, self.slots[p].id)
                     hev.request = req
                     hev.expect_continue = e.expect_continue
-                    self._storage.evq_in.append(hev)
+                    self.evq_in.append(hev)
                 else:
                     self.slots[p].cur.append(req)
                     if e.expect_continue:
@@ -642,7 +636,7 @@ class HttpServer(_HttpServerScalars):
                 if self.slots[p].streamed:
                     dev: ServerEvent = ServerEvent(SE_DATA, self.slots[p].id)
                     dev.data = e.data[0:len(e.data)]
-                    self._storage.evq_in.append(dev)
+                    self.evq_in.append(dev)
                 elif len(self.slots[p].cur) > 0:
                     append_bytes(self.slots[p].cur[0].body, e.data)
             elif k == EV_END:
@@ -650,14 +644,14 @@ class HttpServer(_HttpServerScalars):
                 if self.slots[p].streamed:
                     eev: ServerEvent = ServerEvent(SE_END, self.slots[p].id)
                     eev.trailers = e.trailers.copy()
-                    self._storage.evq_in.append(eev)
+                    self.evq_in.append(eev)
                 else:
                     done: Request = self.slots[p].cur.pop()
                     for ti in range(len(e.trailers.names)):
                         done.trailers.add(e.trailers.names[ti], e.trailers.values[ti])
                     rev: ServerEvent = ServerEvent(SE_REQUEST, self.slots[p].id)
                     rev.request = done
-                    self._storage.evq_in.append(rev)
+                    self.evq_in.append(rev)
                 return
             elif k == HTTP_EV_ERROR:
                 s2: _Slot = self.slots[p]
@@ -683,7 +677,7 @@ class HttpServer(_HttpServerScalars):
             if not s.plain_flag:
                 s.plain_flag = True
                 ev: ServerEvent = ServerEvent(SE_PLAIN, s.id)
-                self._storage.evq_in.append(ev)
+                self.evq_in.append(ev)
             return
         self._socket_queue(p, data)
 
@@ -731,7 +725,7 @@ class HttpServer(_HttpServerScalars):
         if s.want_drained and s.pending() == 0:
             s.want_drained = False
             ev: ServerEvent = ServerEvent(SE_DRAINED, s.id)
-            self._storage.evq_in.append(ev)
+            self.evq_in.append(ev)
         if s.closing and not s.fin_sent and s.pending() == 0 and len(s.plain_out) == 0:
             s.fin_sent = True
             s.phase = _S_LINGER
@@ -811,7 +805,7 @@ class HttpServer(_HttpServerScalars):
             s.upgraded = True
             s.phase = _S_IDLE
             ev: ServerEvent = ServerEvent(SE_UPGRADED, s.id)
-            self._storage.evq_in.append(ev)
+            self.evq_in.append(ev)
             return
         if s.sess.is_closed():
             s.closing = True
@@ -917,7 +911,7 @@ class HttpServer(_HttpServerScalars):
             if self.slots[p].pending() == 0:
                 self.slots[p].want_drained = False
                 ev: ServerEvent = ServerEvent(SE_DRAINED, conn_id)
-                self._storage.evq_in.append(ev)
+                self.evq_in.append(ev)
 
     def close(self, conn_id: int) -> None:
         """Drop a connection at once."""
@@ -1039,7 +1033,7 @@ class HttpServer(_HttpServerScalars):
                 if j < len(self.jobs):
                     self.jobs[j] = last_job
                 else:
-                    self._storage.dead_jobs.append(last_job)
+                    self.dead_jobs.append(last_job)
                 continue
             if self.jobs[j].memory and self.can_send(cid):
                 self._memory_step(j)
