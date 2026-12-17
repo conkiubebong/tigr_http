@@ -25,20 +25,6 @@ def ascii_bytes(text: str) -> list[int]:
     return out
 
 
-def _ascii_table() -> list[str]:
-    out: list[str] = []
-    i: int = 0
-    while i < 128:
-        out.append(chr(i))
-        i += 1
-    return out
-
-
-CHARS: list[str] = _ascii_table()
-_KEY_INDEX: dict[str, int] = {}
-_KEY_VALUES: list[str] = []
-
-
 def decode(data: list[int], start: int, end: int) -> str:
     """Text of ``data[start:end]``. Valid UTF-8 decodes as UTF-8; anything else
     (obs-text) decodes byte per code point (Latin-1), so no byte is dropped."""
@@ -48,7 +34,7 @@ def decode(data: list[int], start: int, end: int) -> str:
         b: int = data[i]
         if b >= 128:
             return _decode_high(data, start, end)
-        parts.append(CHARS[b])
+        parts.append(chr(b))
         i += 1
     return "".join(parts)
 
