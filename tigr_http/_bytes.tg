@@ -70,16 +70,13 @@ def _decode_high(data: list[int], start: int, end: int) -> str:
 
 
 def lower_key(name: str) -> str:
-    """Lower-case form of a header name, remembered for the names seen before."""
-    index: int = _KEY_INDEX.get(name, -1)
-    if index >= 0:
-        return _KEY_VALUES[index]
-    key: str = ascii_lower(name)
-    if len(_KEY_VALUES) < 1024 and len(name) < 64:
-        index = len(_KEY_VALUES)
-        _KEY_VALUES.append(key)
-        _KEY_INDEX[name] = index
-    return key
+    """Pure lower-case conversion safe for one-process pthread servers.
+
+    A process-global cache was mutated by every parser and corrupted headers
+    when several HTTP shards ran concurrently. Header names are short, so
+    recomputing avoids a global lock and keeps the parser reentrant.
+    """
+    return ascii_lower(name)
 
 def decode_all(data: list[int]) -> str:
     return decode(data, 0, len(data))
