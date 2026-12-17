@@ -139,6 +139,8 @@ class ServerConn(_ServerConnScalars):
     def reset(self, limits: Limits) -> None:
         """Reuse this parser for a newly accepted HTTP connection."""
         self.limits = limits.copy()
+        while len(self.buf) > 0:
+            self.buf.pop()
         self.pos = 0
         self.eof = False
         self.phase = PH_HEAD

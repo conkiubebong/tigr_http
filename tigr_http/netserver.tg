@@ -281,6 +281,36 @@ class _Slot(_SlotScalars):
         self.want_drained = False
         self.upgraded = False
 
+    def reset(self, id: int, conn: Conn, limits: Limits, now: int) -> None:
+        """Reuse this slot and its parser graph for a newly accepted socket."""
+        self.id = id
+        self.conn = conn
+        self.sess.reset(limits)
+        while len(self.outq) > 0:
+            self.outq.pop()
+        self.outpos = 0
+        while len(self.cur) > 0:
+            self.cur.pop()
+        self.phase = _S_IDLE
+        self.streamed = False
+        self.served = 0
+        self.closing = False
+        self.fin_sent = False
+        self.peer_eof = False
+        self.start_ms = now
+        self.since_ms = now
+        self.last_read_ms = now
+        self.last_write_ms = now
+        self.linger_until = 0
+        while len(self.cipher_in) > 0:
+            self.cipher_in.pop()
+        while len(self.plain_out) > 0:
+            self.plain_out.pop()
+        self.cipher_flag = False
+        self.plain_flag = False
+        self.want_drained = False
+        self.upgraded = False
+
     def pending(self) -> int:
         return len(self.outq) - self.outpos
 
@@ -299,12 +329,18 @@ class _HttpServerStorage:
     rbuf: list[u8]
     wbuf: list[u8]
     dead_slots: list[_Slot]
+    slot_pool: list[_Slot]
 
     def __init__(self) -> None:
         self.evq_out = []
         self.rbuf = _zeros(_CHUNK)
         self.wbuf = _zeros(_CHUNK)
         self.dead_slots = []
+        # Reuse detached/closed HTTP slots.  A reconnect wave otherwise
+        # allocates a fresh ServerConn/parser graph per accepted socket; the
+        # native allocator keeps those short-lived size classes at its RSS
+        # high-water even after the slot is gone.
+        self.slot_pool = []
 
 
 class HttpServer(_HttpServerScalars):
@@ -373,7 +409,10 @@ class HttpServer(_HttpServerScalars):
         # lists here would retain every closed Conn/ServeJob until process exit.
         while len(self._storage.dead_slots) > 0:
             dead_slot: _Slot = self._storage.dead_slots.pop()
-            del dead_slot
+            if len(self._storage.slot_pool) < 1024:
+                self._storage.slot_pool.append(dead_slot)
+            else:
+                del dead_slot
         while len(self.dead_jobs) > 0:
             dead_job: ServeJob = self.dead_jobs.pop()
             del dead_job
@@ -444,7 +483,7 @@ class HttpServer(_HttpServerScalars):
             removed: _Slot = self.slots[pos]
             self.index[last.id] = pos
             self.slots[pos] = last
-            del removed
+            self._storage.dead_slots.append(removed)
         else:
             self._storage.dead_slots.append(last)
         ev: ServerEvent = ServerEvent(SE_CLOSED, cid)
@@ -471,7 +510,12 @@ class HttpServer(_HttpServerScalars):
             self.next_id += 1
             self.poller.add(c.fd, cid, READABLE)
             lim: Limits = self.cfg.make_limits()
-            s: _Slot = _Slot(cid, c, lim, now)
+            s: _Slot
+            if len(self._storage.slot_pool) > 0:
+                s = self._storage.slot_pool.pop()
+                s.reset(cid, c, lim, now)
+            else:
+                s = _Slot(cid, c, lim, now)
             self.slots.append(s)
             self.index[cid] = len(self.slots) - 1
             if self.cfg.emit_open_events:
