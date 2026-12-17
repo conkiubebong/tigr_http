@@ -437,8 +437,14 @@ class HttpServer(_HttpServerScalars):
         del self.index[cid]
         last: _Slot = self.slots.pop()
         if pos < len(self.slots):
+            # Assignment into the compacted slot displaces the removed
+            # object. Keep an explicit owner for it so the compiler cannot
+            # treat the borrowed indexed value as unreachable and leak the
+            # whole ServerConn/parser graph on every detach.
+            removed: _Slot = self.slots[pos]
             self.index[last.id] = pos
             self.slots[pos] = last
+            del removed
         else:
             self._storage.dead_slots.append(last)
         ev: ServerEvent = ServerEvent(SE_CLOSED, cid)
