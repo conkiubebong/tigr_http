@@ -325,6 +325,13 @@ class HttpServer(_HttpServerScalars):
     # immutable SE_NONE envelope instead of allocating Request/Headers/list
     # subobjects on every poll timeout.
     idle_event: ServerEvent
+    # Connection interest changes are sparse.  The old implementation scanned
+    # every HTTP slot before every poll, which turns a burst of WebSocket
+    # upgrades into O(n^2) work while the 101 responses are drained.  Keep a
+    # de-duplicated list of connection ids whose READ/WRITE interest changed
+    # and update only those slots.
+    interest_dirty: dict[int, bool]
+    interest_queue: list[int]
 
     def __init__(self, cfg: ServerConfig, listener: Listener) -> None:
         self._storage = _HttpServerStorage()
@@ -345,6 +352,8 @@ class HttpServer(_HttpServerScalars):
         self.evq_in = []
         self.dead_jobs = []
         self.idle_event = ServerEvent(SE_NONE)
+        self.interest_dirty = {}
+        self.interest_queue = []
 
     def ok(self) -> bool:
         """False when the listening socket could not be opened."""
@@ -439,6 +448,8 @@ class HttpServer(_HttpServerScalars):
 
     def _remove(self, pos: int) -> None:
         cid: int = self.slots[pos].id
+        if cid in self.interest_dirty:
+            del self.interest_dirty[cid]
         if not self.slots[pos].conn.closed:
             self.poller.remove(self.slots[pos].conn.fd)
             self.slots[pos].conn.close()
@@ -496,11 +507,26 @@ class HttpServer(_HttpServerScalars):
         c.try_write(self._storage.wbuf, 0, len(text))
         c.close()
 
+    def _mark_interest(self, p: int) -> None:
+        """Record a slot whose poll interest may have changed."""
+        cid: int = self.slots[p].id
+        if cid not in self.interest_dirty:
+            self.interest_dirty[cid] = True
+            self.interest_queue.append(cid)
+
     def _sync_interest(self) -> None:
-        i: int = 0
-        n: int = len(self.slots)
-        while i < n:
-            s: _Slot = self.slots[i]
+        # A response can be queued by the application after poll() returned,
+        # so this runs at the beginning of the next poll.  Resolve ids again
+        # because closed slots are compacted by _remove().
+        while len(self.interest_queue) > 0:
+            cid: int = self.interest_queue.pop()
+            if cid not in self.interest_dirty:
+                continue
+            del self.interest_dirty[cid]
+            p: int = self._find(cid)
+            if p < 0:
+                continue
+            s: _Slot = self.slots[p]
             want: int = 0
             if not s.fin_sent or s.phase == _S_LINGER:
                 want = READABLE
@@ -510,7 +536,6 @@ class HttpServer(_HttpServerScalars):
             if s.pending() > 0:
                 want = want | WRITABLE
             self.poller.modify(s.conn.fd, want)
-            i += 1
 
     def _service(self, tok: int, evs: int) -> None:
         p: int = self._find(tok)
@@ -692,6 +717,7 @@ class HttpServer(_HttpServerScalars):
                 s.plain_flag = True
                 ev: ServerEvent = ServerEvent(SE_PLAIN, s.id)
                 self.evq_in.append(ev)
+            self._mark_interest(p)
             return
         self._socket_queue(p, data)
 
@@ -703,6 +729,7 @@ class HttpServer(_HttpServerScalars):
             s.last_write_ms = now_ms()
         else:
             append_bytes(s.outq, data)
+        self._mark_interest(p)
 
     def _on_writable(self, p: int) -> None:
         n: int = self.slots[p].pending()
@@ -733,6 +760,7 @@ class HttpServer(_HttpServerScalars):
             self.slots[p].outpos = 0
         if self.slots[p].pending() == 0:
             self._after_flush(p)
+        self._mark_interest(p)
 
     def _after_flush(self, p: int) -> None:
         s: _Slot = self.slots[p]
