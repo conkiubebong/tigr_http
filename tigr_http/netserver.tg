@@ -321,6 +321,10 @@ class HttpServer(_HttpServerScalars):
     # queues directly.
     evq_in: list[ServerEvent]
     dead_jobs: list[ServeJob]
+    # Idle polls are by far the common path for a long-lived server. Reuse one
+    # immutable SE_NONE envelope instead of allocating Request/Headers/list
+    # subobjects on every poll timeout.
+    idle_event: ServerEvent
 
     def __init__(self, cfg: ServerConfig, listener: Listener) -> None:
         self._storage = _HttpServerStorage()
@@ -340,6 +344,7 @@ class HttpServer(_HttpServerScalars):
         self.jobs = []
         self.evq_in = []
         self.dead_jobs = []
+        self.idle_event = ServerEvent(SE_NONE)
 
     def ok(self) -> bool:
         """False when the listening socket could not be opened."""
@@ -380,15 +385,18 @@ class HttpServer(_HttpServerScalars):
         ev: ServerEvent = self._pop_event()
         if ev.kind != SE_NONE:
             return ev
+        del ev
         self._pump_jobs()
         ev = self._pop_event()
         if ev.kind != SE_NONE:
             return ev
+        del ev
         now: int = now_ms()
         self._check_timeouts(now)
         ev = self._pop_event()
         if ev.kind != SE_NONE:
             return ev
+        del ev
         self._sync_interest()
         wait: int = timeout_ms
         if len(self.jobs) > 0 and self._jobs_ready():
@@ -418,7 +426,7 @@ class HttpServer(_HttpServerScalars):
                 self._storage.evq_out.append(moved)
         if len(self._storage.evq_out) > 0:
             return self._storage.evq_out.pop()
-        return ServerEvent(SE_NONE)
+        return self.idle_event
 
     def _push(self, kind: int, conn_id: int) -> ServerEvent:
         """Make an event; the caller fills it in and hands it to ``_emit``."""
