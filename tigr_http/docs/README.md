@@ -2,6 +2,7 @@
 
 - [Installation](installation.md): what to install for each import.
 - [Server](server.md): the tigr_net server, streaming bodies, limits, shutdown, replaceable transport.
+- [Loopback HTTP](loopback.md) for local browser interfaces.
 - [Client](client.md): the tigr_net client, the sans-IO client session, the built-in `net` helpers.
 - [Protocol core](protocol.md): messages, headers, connection state machines, pull session.
 - [Routing and handlers](routing.md): `Router`, `Handler`, `Mux`, middleware.

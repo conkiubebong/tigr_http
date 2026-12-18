@@ -1,0 +1,98 @@
+"""Bounded, one-request HTTP transport over a loopback TCP socket."""
+
+from tigr_net_sys import SYS_STREAM, SYS_EV_READ, SYS_EV_WRITE, sys_socket, sys_bind, sys_listen, sys_local, sys_accept, sys_close, sys_wait, sys_recv, sys_send, sys_now_ms
+from tigr_http.message import Limits, Request, Response
+from tigr_http.parser import Head, COMPLETE, ERROR, parse_request_head
+from tigr_http.serialize import serialize_response_head
+
+class Loopback:
+    """An IPv4 loopback listener that does not resolve external addresses."""
+
+    fd: int
+    port: int
+
+    def __init__(self, port: int) -> None:
+        self.fd = -1
+        self.port = 0
+        if port < 0 or port > 65535:
+            return
+        fd: int = sys_socket(4, SYS_STREAM)
+        if fd < 0:
+            return
+        address: list[u8] = [u8(2), u8(0), u8(port // 256), u8(port % 256), u8(127), u8(0), u8(0), u8(1)]
+        while len(address) < 16:
+            address.append(u8(0))
+        if sys_bind(fd, address, False) < 0 or sys_listen(fd, 24) < 0 or sys_local(fd, address) < 0:
+            sys_close(fd)
+            return
+        self.fd = fd
+        self.port = int(address[2]) * 256 + int(address[3])
+
+    def accept(self, timeout_ms: int) -> int:
+        """Wait for one connection and return its descriptor, or -1."""
+        if sys_wait(self.fd, SYS_EV_READ, timeout_ms) <= 0:
+            return -1
+        address: list[u8] = [u8(0) for i in range(128)]
+        return sys_accept(self.fd, address)
+
+    def close(self) -> None:
+        """Close the listener."""
+        if self.fd >= 0:
+            sys_close(self.fd)
+            self.fd = -1
+
+def read_request(fd: int) -> Request:
+    """Read one bounded HTTP/1.x header with a cumulative deadline."""
+    buffer: list[u8] = [u8(0) for i in range(2048)]
+    data: list[int] = []
+    limits: Limits = Limits(24576, 64, 0, 12288)
+    deadline: int = sys_now_ms() + 2000
+    while len(data) < limits.max_head_bytes:
+        left: int = deadline - sys_now_ms()
+        if left <= 0 or sys_wait(fd, SYS_EV_READ, left) <= 0:
+            break
+        got: int = sys_recv(fd, buffer, 0, len(buffer))
+        if got <= 0:
+            break
+        for i in range(got):
+            data.append(int(buffer[i]))
+        head: Head = parse_request_head(data, 0, limits)
+        if head.state == ERROR:
+            break
+        if head.state == COMPLETE:
+            if head.headers.get("Transfer-Encoding") != "" or head.headers.get("Content-Length") not in ["", "0"]:
+                break
+            request: Request = Request(head.method, head.target)
+            request.headers = head.headers
+            return request
+    return Request("", "")
+
+def _send_bytes(fd: int, data: list[int], deadline: int) -> bool:
+    """Write the response with bounded waits and modest conversion buffers."""
+    at: int = 0
+    while at < len(data):
+        end: int = min(at + 16384, len(data))
+        buffer: list[u8] = []
+        for i in range(at, end):
+            buffer.append(u8(data[i]))
+        sent: int = 0
+        while sent < len(buffer):
+            left: int = deadline - sys_now_ms()
+            if left <= 0 or sys_wait(fd, SYS_EV_WRITE, left) <= 0:
+                return False
+            count: int = sys_send(fd, buffer, sent, len(buffer) - sent)
+            if count <= 0:
+                return False
+            sent += count
+        at = end
+    return True
+
+def reply(fd: int, response: Response) -> None:
+    """Write a length-delimited reply, then close the connection."""
+    deadline: int = sys_now_ms() + 5000
+    try:
+        head: list[int] = serialize_response_head(response, len(response.body), False, True)
+        if _send_bytes(fd, head, deadline):
+            _send_bytes(fd, response.body, deadline)
+    finally:
+        sys_close(fd)

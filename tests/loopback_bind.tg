@@ -1,0 +1,18 @@
+"""Verify the loopback listener and its port on both Windows and Linux x64."""
+
+from tigr_http.loopback import Loopback
+from tigr_net_sys import sys_local
+
+def main() -> None:
+    listener: Loopback = Loopback(0)
+    assert listener.fd >= 0
+    assert listener.port > 0
+    address: list[u8] = [u8(0) for i in range(16)]
+    assert sys_local(listener.fd, address) == 0
+    assert int(address[4]) == 127 and int(address[5]) == 0 and int(address[6]) == 0 and int(address[7]) == 1
+    assert int(address[2]) * 256 + int(address[3]) == listener.port
+    listener.close()
+    assert listener.fd < 0
+    print("loopback bind passed")
+
+main()
