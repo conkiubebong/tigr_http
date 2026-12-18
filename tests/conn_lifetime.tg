@@ -6,7 +6,8 @@ from tigr_http.message import Limits, Response, text_response
 
 
 def main() -> None:
-    conn: ServerConn = ServerConn(Limits())
+    limits: Limits = Limits()
+    conn: ServerConn = ServerConn(limits)
     response: Response = text_response(200, "ready")
     plain: list[int] = utf8("GET /healthz HTTP/1.1\r\nHost: localhost\r\n\r\n")
     chunked: list[int] = utf8("POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nX-End: yes\r\n\r\n")

@@ -351,6 +351,38 @@ def test_streaming_response() -> None:
 
 # --------------------------------------------------------------- client ---
 
+def test_client_transport_reset() -> None:
+    limits: Limits = lim()
+    c: ClientConn = ClientConn(limits)
+    request: Request = Request("GET", "/")
+    request.headers.add("Host", "loopback")
+    first_request = c.send_request(request)
+    check(len(first_request) > 0, "client starts its first request")
+    c.receive(bytes_of("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\nstale-upgrade"))
+    upgrade = c.poll()
+    check(upgrade.response.status == 101, "client receives upgrade with buffered bytes")
+    c.receive_eof()
+    c.reset_transport()
+    leftover = c.take_buffered()
+    check(c.reusable() and len(leftover) == 0, "reset clears the upgrade bytes and EOF")
+    second_request = c.send_request(request)
+    check(len(second_request) > 0, "client starts on the next transport")
+    c.receive(bytes_of("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nold"))
+    head = c.poll()
+    data = c.poll()
+    check(head.kind == EV_HEAD and data.kind == EV_DATA, "client parses a partial chunked exchange")
+    c.reset_transport()
+    third_request = c.send_request(request)
+    check(len(third_request) > 0, "client can abandon the partial exchange")
+    c.receive(bytes_of("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nnew\r\n0\r\n\r\n"))
+    new_head = c.poll()
+    check(new_head.kind == EV_HEAD, "client parses the next response")
+    event: Event = c.poll()
+    check(event.kind == EV_DATA and decode_all(event.data) == "new", "client only returns the new body")
+    last = c.poll()
+    check(last.kind == EV_END and c.reusable(), "client completed the new response")
+
+
 def test_client() -> None:
     req: Request = Request("POST", "/p", "HTTP/1.1")
     req.headers.add("Host", "h")
@@ -428,6 +460,7 @@ def main() -> int:
     test_upgrade()
     test_streaming_response()
     test_client()
+    test_client_transport_reset()
     test_legacy_wire()
     print("core: " + str(counts[0]) + " checks, " + str(counts[1]) + " failures")
     if counts[1] > 0:

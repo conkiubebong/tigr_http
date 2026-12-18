@@ -49,6 +49,10 @@ while req.method != "":
 
 `ServerConn` and `ClientConn` (`tigr_http.conn`) report `Event` values from `poll()`: `EV_NEED_DATA`, `EV_HEAD`, `EV_DATA`, `EV_END`, `EV_ERROR`, `EV_CLOSED`, `EV_PAUSED` and `EV_INFO`.
 
+`ClientConn.reset_transport()` prepares a client parser for a new transport
+with the same limits. It discards unread bytes, including buffered upgrade
+data and incomplete responses. Call it only when retiring the old transport.
+
 ```tigr
 from tigr_http.conn import ServerConn, ClientConn, Event, EV_NEED_DATA, EV_HEAD, EV_END
 from tigr_http.message import Limits, Request, text_response

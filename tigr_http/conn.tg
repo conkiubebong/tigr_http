@@ -498,6 +498,32 @@ class ClientConn:
         self.sending_chunked = False
         self.reusable_flag = True
 
+    def reset_transport(self) -> None:
+        """Discard the previous exchange before binding this parser to a fresh transport.
+
+        Callers keep the same configured limits. Buffered HTTP and upgrade
+        bytes are discarded, including data from an incomplete response.
+        """
+        if self.framing.kind == FRAME_CHUNKED:
+            self.decoder.reset(self.limits)
+        self.buf.clear()
+        self.pos = 0
+        self.eof = False
+        self.phase = PH_RESPOND
+        self.framing.kind = FRAME_NONE
+        self.framing.length = 0
+        self.framing.ok = True
+        self.framing.error = ""
+        self.framing.http_status = 0
+        self.framing.keep_alive = True
+        self.framing.expect_continue = False
+        self.framing.upgrade = False
+        self.left = 0
+        self.head_request = False
+        self.keep_alive = True
+        self.sending_chunked = False
+        self.reusable_flag = True
+
     def receive(self, data: list[int]) -> None:
         """Hand over bytes read from the peer."""
         if self.pos >= len(self.buf):
