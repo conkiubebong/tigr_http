@@ -47,6 +47,30 @@ still cleared immediately. The native regression passed on Windows and Linux;
 the separate 30 MB profile observed 5 suffix copies totaling 28,693,249 bytes,
 compared with 26 copies totaling 388,948,690 bytes before this change.
 
+## Pipelined planned responses
+
+`tests/serve_job_pipeline.tg` and its raw client `serve_job_pipeline.mjs` verify
+file and in-memory `ServeJob` completion when the next request is already
+buffered. The client sends the initial four requests in one TCP write, then
+checks every byte across full responses, HEAD, empty content, final-fragment
+ranges and keep-alive reuse. Eight paused readers, 4 KiB socket send buffers
+and a 1 KiB output threshold exercise partial writes and backpressure.
+
+Select the platform adapter from `tests/fixtures/pipeline/linux` or `windows`
+when building. The Windows file adapter also needs tigr_win32. Create a
+65,560-byte `payload.bin` with byte `i % 251` and an empty `empty.bin` in the
+fixture root, then run the native server with `PORT FILE_ROOT`. Run the raw
+client with `node tests/serve_job_pipeline.mjs HOST PORT RESULT.json`, and stop
+the owned fixture with `GET /quit` after the client finishes.
+
+The fixed-length final send completes the connection response immediately.
+File and memory jobs must therefore mark themselves finished in that same
+turn; waiting for the next cursor advance could finish the following response.
+The regression fails against v0.4.19 on both Windows and Linux after the third
+response (a 206 head is sent without its 24-byte body), and passes 352 exact
+responses per platform with the fix. No request/response generation, framing,
+deadline or backpressure API changed.
+
 ## State of the interop run
 
 Checked on 2026-12-15 with a DaoMai development build and tigr_net 0.2.1:

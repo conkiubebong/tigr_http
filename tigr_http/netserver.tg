@@ -1108,6 +1108,11 @@ class HttpServer(_HttpServerScalars):
             off: int = self.jobs[j].cursor.offset
             cnt: int = self.jobs[j].cursor.count
             piece = self.jobs[j].data[off:off + cnt]
+        # The final fixed-length send can expose the next pipelined request
+        # before the next job-pump pass. Retire this job in the same turn so
+        # its later advance(0) cannot finish the following response.
+        if self.jobs[j].cursor.sent >= self.jobs[j].plan.send_size:
+            self.jobs[j].finished = True
         self.send(cid, piece)
 
     def serve_bytes(self, conn_id: int, req: Request, data: list[int], content_type: str, modtime: int, etag: str) -> bool:
