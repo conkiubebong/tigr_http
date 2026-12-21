@@ -40,6 +40,24 @@ def verify(tag):
     files = git("ls-tree", "-r", "--name-only", "-z", source, "--", "tigr_http").decode().split("\0")
     expected = {name for name in files if name}
     with zipfile.ZipFile(archive) as package:
+        entries = package.infolist()
+        if not 1 <= len(entries) <= 2048 or archive.stat().st_size > 67108864:
+            raise ValueError("ZIP exceeds installer bounds")
+        for item in entries:
+            if item.compress_type != zipfile.ZIP_STORED or item.compress_size != item.file_size:
+                raise ValueError("installer requires ZIP_STORED entries")
+            if item.flag_bits & ~0x800 or (item.external_attr >> 16) & 0xF000 == 0xA000:
+                raise ValueError("installer requires unencrypted regular entries")
+            if not item.filename.isascii() or len(item.filename) > 512:
+                raise ValueError("installer requires portable ASCII paths")
+            parts = item.filename.rstrip("/").split("/")
+            for part in parts:
+                if (not re.fullmatch(r"[A-Za-z0-9_ .-]{1,100}", part)
+                        or part[0] in ". " or part[-1] in ". "):
+                    raise ValueError("unsafe installer path: " + item.filename)
+                stem = part.split(".")[0].upper()
+                if stem in {"CON", "PRN", "AUX", "NUL"} or re.fullmatch(r"(?:COM|LPT)[0-9]", stem):
+                    raise ValueError("reserved installer path: " + item.filename)
         names = [item.filename for item in package.infolist() if not item.is_dir()]
         if len(names) != len(set(names)) or set(names) != expected:
             raise ValueError("ZIP file inventory differs from source")
