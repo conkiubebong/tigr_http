@@ -128,6 +128,8 @@ def pump_files(srv: HttpServer) -> int:
             srv.finish(cid)
         elif k == SEG_LITERAL:
             piece: list[int] = srv.jobs[j].cursor.data[0:len(srv.jobs[j].cursor.data)]
+            if srv.jobs[j].cursor.sent >= srv.jobs[j].plan.send_size:
+                srv.jobs[j].finished = True
             srv.send(cid, piece)
             sent += 1
         else:
@@ -136,6 +138,8 @@ def pump_files(srv: HttpServer) -> int:
                 srv.close(cid)
                 srv.jobs[j].finished = True
             else:
+                if srv.jobs[j].cursor.sent >= srv.jobs[j].plan.send_size:
+                    srv.jobs[j].finished = True
                 srv.send(cid, data)
                 sent += 1
         j += 1

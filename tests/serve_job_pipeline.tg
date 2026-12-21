@@ -1,0 +1,54 @@
+"""Native ServeJob pipeline fixture. Run PORT FILE_ROOT; /quit shuts it down.
+
+Select pipeline_static + tigr_net_sys from the linux/windows fixture directory.
+"""
+import sys
+from tigr_http.netserver import HttpServer, ServerConfig, ServerEvent, SE_REQUEST, http_listen
+from tigr_http.message import Request, Response, text_response
+from tigr_net import set_option, OPT_SNDBUF
+from pipeline_static import serve_file, pump_files
+
+
+def main(port: str, root: str) -> int:
+    cfg: ServerConfig = ServerConfig()
+    cfg.emit_open_events = False
+    cfg.max_output_pending = 1024
+    srv: HttpServer = http_listen("0.0.0.0:" + port, cfg)
+    assert srv.ok()
+    data: list[int] = [index % 251 for index in range(65560)]
+    empty: list[int] = []
+    tuned: dict[int, int] = {}
+    replies: int = 0
+    peak_pending: int = 0
+    while not srv.is_done():
+        ev: ServerEvent = srv.poll(5)
+        for slot in srv.slots:
+            if slot.id not in tuned:
+                assert set_option(slot.conn.fd, OPT_SNDBUF, 4096) == 0
+                tuned[slot.id] = 1
+            if slot.pending() > peak_pending:
+                peak_pending = slot.pending()
+        if ev.kind == SE_REQUEST:
+            req: Request = ev.request.copy()
+            path: str = req.path()
+            if path == "/quit":
+                assert srv.respond(ev.conn_id, text_response(200, "bye\n"))
+                srv.shutdown(1000)
+            elif path == "/file" or path == "/emptyfile":
+                suffix: str = "/payload.bin" if path == "/file" else "/empty.bin"
+                assert serve_file(srv, ev.conn_id, req, root + suffix)
+            elif path == "/memory" or path == "/emptymemory":
+                payload: list[int] = data if path == "/memory" else empty
+                assert srv.serve_bytes(ev.conn_id, req, payload, "application/octet-stream", 1700000000, '"fixture"')
+            elif path == "/nobody":
+                assert srv.respond(ev.conn_id, Response(204))
+            else:
+                assert srv.respond(ev.conn_id, text_response(404, "missing\n"))
+            replies += 1
+        pump_files(srv)
+    print("SERVE-PIPELINE-OK replies=" + str(replies) + " peak_pending=" + str(peak_pending))
+    return 0
+
+
+args: list[str] = sys.argv
+sys.exit(main(args[len(args)-2], args[len(args)-1]))
