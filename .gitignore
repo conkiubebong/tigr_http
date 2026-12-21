@@ -6,3 +6,4 @@ __tgcache__/
 target/
 tests/golden/rust/target/
 tests/module_map_api.txt
+/release-envelope.json

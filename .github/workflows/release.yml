@@ -1,0 +1,41 @@
+name: Publish verified module archive
+
+on:
+  push:
+    tags: ['v0.4.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require a release commit on main
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git status --porcelain)" = ""
+      - name: Verify module archive and metadata
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python3 scripts/verify-release-package.py --tag "$RELEASE_TAG"
+      - name: Publish immutable assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            "releases/tigr_http-$RELEASE_TAG.zip" \
+            "releases/tigr_http-$RELEASE_TAG.zip.sha256" \
+            release-envelope.json \
+            --verify-tag --target "$SOURCE_SHA" \
+            --title "tigr_http $RELEASE_TAG" \
+            --notes "Verified source archive; native Windows x64 and Linux x64 gates are recorded with the release change. Install with daomai install -y tigr_http-${RELEASE_TAG#v}."
