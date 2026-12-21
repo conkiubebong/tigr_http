@@ -5,7 +5,7 @@ application module uses its own `daomai.main` package contract instead.
 
 1. Merge reviewed source changes and run native Windows x64 and Linux x64
    regressions. Keep the commands, compiler identity and results with the change.
-2. From clean `main`, archive the module namespace with `git archive --format=zip
+2. From clean `main`, archive the module namespace with `git -c core.autocrlf=false archive --format=zip
    --output=releases/tigr_http-vX.Y.Z.zip <source-commit> tigr_http`.
 3. Add the ZIP and its `.zip.sha256` sidecar. Update `update.json` with the full
    source commit, checksum and official GitHub Release download URL. Retain
