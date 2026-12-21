@@ -18,6 +18,35 @@ The script runs the tests in the interpreter, with `--strict`, natively and, wit
 
 The Go and Rust programs under [`tests/golden`](../../tests/golden) regenerate the vectors.
 
+## Output queue regression
+
+`tests/output_queue_regression.tg` is a native server/client gate for large whole
+responses, pipelined response ordering, eight paused readers with small socket
+send buffers, streamed output backpressure, and write-timeout recovery. It checks
+every delivered body byte and asserts that retained queue length is bounded by
+`2 * pending + 1048576`; unused prefix bytes never count as pending output.
+
+Build it with the same tigr_net source as the server, then run these in separate
+terminals (the server uses port 32374 here):
+
+```sh
+daomai build tests/output_queue_regression.tg --path . --path ../tigr_net --release -o queue-test
+./queue-test server 32374
+./queue-test client 127.0.0.1:32374
+curl http://127.0.0.1:32374/quit
+```
+
+For a Linux cross-build, select `from tigr_net.linux.sys import *` in the local
+`tigr_net_sys.tg` as described in [platforms](platforms.md). The client prints
+`OUTPUT-QUEUE-OK`, and `/quit` shuts the owned fixture server down gracefully.
+
+Queue prefix reclamation requires both a consumed prefix above 1 MiB and a prefix
+at least as large as the remaining suffix. Whole large responses therefore copy
+their suffix geometrically rather than after every MiB. Fully drained queues are
+still cleared immediately. The native regression passed on Windows and Linux;
+the separate 30 MB profile observed 5 suffix copies totaling 28,693,249 bytes,
+compared with 26 copies totaling 388,948,690 bytes before this change.
+
 ## State of the interop run
 
 Checked on 2026-12-15 with a DaoMai development build and tigr_net 0.2.1:

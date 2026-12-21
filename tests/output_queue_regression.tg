@@ -1,0 +1,196 @@
+"""Native queue regression: server PORT | client ADDRESS.
+
+Exercises patterned whole responses, pipelined responses appended before an
+earlier queue drains, eight paused readers, streaming backpressure and a writer
+deadline. Every delivered body byte is checked; the deadline case must truncate.
+"""
+import sys
+from tigr_net import Conn, dial, now_ms, sleep_ms, set_option, OPT_SNDBUF
+from tigr_http.netserver import HttpServer, ServerConfig, ServerEvent, http_listen, SE_REQUEST, SE_CLOSED
+from tigr_http.netclient import ClientConfig, ClientStream, http_open
+from tigr_http.message import Response, Request, Limits, text_response
+from tigr_http.parser import Head, parse_response_head, COMPLETE
+from tigr_http._bytes import append_bytes
+
+
+def pattern(size: int) -> list[int]:
+    return [i % 251 for i in range(size)]
+
+
+def server(port: str) -> int:
+    cfg: ServerConfig = ServerConfig()
+    cfg.max_output_pending = 65536
+    cfg.write_timeout_ms = 2000
+    srv: HttpServer = http_listen("127.0.0.1:" + port, cfg)
+    assert srv.ok()
+    streams: dict[int, int] = {}
+    tuned: dict[int, int] = {}
+    max_retained: int = 0
+    while not srv.is_done():
+        ev: ServerEvent = srv.poll(5)
+        for slot in srv.slots:
+            if slot.id not in tuned:
+                assert set_option(slot.conn.fd, OPT_SNDBUF, 65536) == 0
+                tuned[slot.id] = 1
+            assert len(slot.outq) <= 2 * slot.pending() + 1048576
+            assert srv.pending(slot.id) == slot.pending()
+            if slot.pending() >= cfg.max_output_pending:
+                assert not srv.can_send(slot.id)
+            if len(slot.outq) > max_retained:
+                max_retained = len(slot.outq)
+        if ev.kind == SE_REQUEST:
+            path: str = ev.request.path()
+            if path == "/quit":
+                srv.respond(ev.conn_id, text_response(200, "bye\n"))
+                srv.shutdown(1000)
+            elif path == "/stream":
+                assert srv.respond_stream(ev.conn_id, Response(200), 3000000)
+                streams[ev.conn_id] = 0
+            else:
+                parts: list[str] = path.split("/")
+                size: int = int(parts[2])
+                assert size > 0 and size <= 6000000
+                response: Response = Response(200)
+                response.body = pattern(size)
+                assert srv.respond(ev.conn_id, response)
+        elif ev.kind == SE_CLOSED and ev.conn_id in streams:
+            del streams[ev.conn_id]
+        ready: list[int] = list(streams.keys())
+        for id in ready:
+            if srv.can_send(id):
+                offset: int = streams[id]
+                length: int = min(16384, 3000000 - offset)
+                chunk: list[int] = [(offset + index) % 251 for index in range(length)]
+                pending: int = srv.send(id, chunk)
+                assert pending >= 0 and pending <= cfg.max_output_pending + 16384
+                offset += length
+                if offset == 3000000:
+                    assert srv.finish(id)
+                    del streams[id]
+                else:
+                    streams[id] = offset
+    print("QUEUE-SERVER-OK max_retained_wire_bytes=" + str(max_retained))
+    return 0
+
+
+def verify(data: list[int], offset: int) -> None:
+    for index in range(len(data)):
+        assert data[index] == (offset + index) % 251
+
+
+def open_get(addr: str, path: str) -> ClientStream:
+    cfg: ClientConfig = ClientConfig()
+    cfg.timeout_ms = 15000
+    cfg.max_stream_bytes = 10000000
+    stream: ClientStream = http_open(addr, 5000, cfg)
+    assert stream.ok
+    req: Request = Request("GET", path)
+    req.headers.add("Host", "fixture")
+    assert stream.send_head(req, 0) and stream.end_request()
+    return stream
+
+
+def collect(stream: ClientStream, expected: int) -> None:
+    assert stream.read_head() and stream.response.status == 200
+    count: int = 0
+    while stream.ok and not stream.done:
+        piece: list[int] = stream.read_data()
+        verify(piece, count)
+        count += len(piece)
+    assert stream.ok and stream.done and count == expected
+    stream.close()
+
+
+def pipelined(addr: str) -> None:
+    conn: Conn = dial(addr, 5000)
+    assert conn.err == 0
+    conn.set_deadline(15000)
+    assert conn.write_text("GET /whole/2000000 HTTP/1.1\r\nHost:fixture\r\n\r\nGET /whole/2000000 HTTP/1.1\r\nHost:fixture\r\nConnection:close\r\n\r\n") > 0
+    raw: list[int] = []
+    buf: list[u8] = [u8(0) for i in range(65536)]
+    while True:
+        n: int = conn.read(buf, 0, len(buf))
+        assert n >= 0
+        if n == 0:
+            break
+        assert len(raw) + n <= 4001000
+        for index in range(n):
+            raw.append(int(buf[index]))
+    conn.close()
+    pos: int = 0
+    for response in range(2):
+        head: Head = parse_response_head(raw, pos, Limits())
+        assert head.state == COMPLETE and head.code == 200
+        assert head.headers.get("Content-Length") == "2000000"
+        pos = head.consumed
+        for index in range(2000000):
+            assert raw[pos + index] == index % 251
+        pos += 2000000
+    assert pos == len(raw)
+
+
+def slow_group(addr: str) -> None:
+    streams: list[ClientStream] = []
+    counts: list[int] = []
+    for index in range(8):
+        streams.append(open_get(addr, "/whole/1200000"))
+        counts.append(0)
+    sleep_ms(250)
+    for stream in streams:
+        head_ok: bool = stream.read_head()
+        if not head_ok:
+            print("slow reader head: " + stream.err)
+        assert head_ok and stream.response.status == 200
+    remaining: int = 8
+    started: int = now_ms()
+    while remaining > 0:
+        assert now_ms() - started < 30000
+        remaining = 0
+        for index in range(len(streams)):
+            if not streams[index].done:
+                piece: list[int] = streams[index].read_data()
+                if not streams[index].ok:
+                    print("slow reader=" + str(index) + " count=" + str(counts[index]) + " error=" + streams[index].err)
+                assert streams[index].ok
+                verify(piece, counts[index])
+                counts[index] += len(piece)
+            if not streams[index].done:
+                remaining += 1
+    for index in range(len(streams)):
+        assert counts[index] == 1200000
+        streams[index].close()
+
+
+def deadline(addr: str) -> None:
+    stream: ClientStream = open_get(addr, "/whole/6000000")
+    sleep_ms(3000)
+    assert stream.read_head() and stream.response.status == 200
+    count: int = 0
+    while stream.ok and not stream.done:
+        piece: list[int] = stream.read_data()
+        verify(piece, count)
+        count += len(piece)
+    assert not stream.ok and count < 6000000
+    stream.close()
+    collect(open_get(addr, "/whole/100"), 100)
+
+
+def client(addr: str) -> int:
+    collect(open_get(addr, "/whole/3000000"), 3000000)
+    print("QUEUE whole passed")
+    pipelined(addr)
+    print("QUEUE pipelined passed")
+    slow_group(addr)
+    print("QUEUE slow readers passed")
+    collect(open_get(addr, "/stream"), 3000000)
+    print("QUEUE streaming passed")
+    deadline(addr)
+    print("OUTPUT-QUEUE-OK")
+    return 0
+
+
+args: list[str] = sys.argv
+if args[len(args) - 2] == "server":
+    sys.exit(server(args[len(args) - 1]))
+else:
+    sys.exit(client(args[len(args) - 1]))

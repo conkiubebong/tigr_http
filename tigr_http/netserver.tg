@@ -754,7 +754,12 @@ class HttpServer(_HttpServerScalars):
         if self.slots[p].outpos >= len(self.slots[p].outq):
             self.slots[p].outq = []
             self.slots[p].outpos = 0
-        elif self.slots[p].outpos > 1048576:
+        elif self.slots[p].outpos > 1048576 and self.slots[p].outpos >= self.slots[p].pending():
+            # A whole response can be much larger than a socket write. Copying
+            # its remaining suffix after every MiB makes draining quadratic.
+            # Reclaim the consumed prefix only once it is at least as large as
+            # the suffix, so each retained byte is copied geometrically. The
+            # threshold still avoids churn for small streaming queues.
             rest: list[int] = self.slots[p].outq[self.slots[p].outpos:]
             self.slots[p].outq = rest
             self.slots[p].outpos = 0
