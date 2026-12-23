@@ -1,0 +1,58 @@
+"""One request and reply through the loopback transport, plus a rejected request body."""
+
+from tigr_http.loopback import Loopback, read_request, reply
+from tigr_http.message import Request, Response
+from tigr_net_sys import SYS_STREAM, SYS_EV_READ, sys_socket, sys_connect, sys_connect_wait, sys_send, sys_recv, sys_wait, sys_close
+
+def _connect(port: int, text: str) -> int:
+    fd: int = sys_socket(4, SYS_STREAM)
+    assert fd >= 0
+    address: list[u8] = [u8(2), u8(0), u8(port // 256), u8(port % 256), u8(127), u8(0), u8(0), u8(1)]
+    while len(address) < 16:
+        address.append(u8(0))
+    sys_connect(fd, address)
+    assert sys_connect_wait(fd, 2000) == 0
+    data: list[u8] = []
+    for ch in text:
+        data.append(u8(ord(ch)))
+    assert sys_send(fd, data, 0, len(data)) == len(data)
+    return fd
+
+def main() -> None:
+    listener: Loopback = Loopback(0)
+    assert listener.fd >= 0
+
+    client: int = _connect(listener.port, "GET /ping HTTP/1.1\r\nHost: localhost\r\n\r\n")
+    server: int = listener.accept(2000)
+    assert server >= 0
+    request: Request = read_request(server)
+    assert request.method == "GET" and request.target == "/ping"
+    response: Response = Response(200)
+    response.body = [65 for i in range(20000)]
+    reply(server, response)
+    buffer: list[u8] = [u8(0) for i in range(4096)]
+    received: list[int] = []
+    while sys_wait(client, SYS_EV_READ, 2000) > 0:
+        got: int = sys_recv(client, buffer, 0, len(buffer))
+        if got <= 0:
+            break
+        for i in range(got):
+            received.append(int(buffer[i]))
+    sys_close(client)
+    assert len(received) > 20000
+    assert received[0] == ord("H") and received[9] == ord("2")
+    for i in range(len(received) - 20000, len(received)):
+        assert received[i] == 65
+
+    client = _connect(listener.port, "POST /x HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\nabc")
+    server = listener.accept(2000)
+    assert server >= 0
+    rejected: Request = read_request(server)
+    assert rejected.method == "" and rejected.target == ""
+    sys_close(server)
+    sys_close(client)
+    listener.close()
+    assert listener.accept(10) == -1
+    print("loopback round-trip passed")
+
+main()
