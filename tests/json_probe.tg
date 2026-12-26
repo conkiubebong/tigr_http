@@ -17,6 +17,14 @@ def main() -> int:
         return 4
     if json_string("abcdef", 5) != "":
         return 5
+    # A large body must not be quadratic (400 KB used to take over a minute).
+    large: str = json_string("abcdefghi\n" * 40000, 8388608)
+    if len(large) != 440002 or not large.startswith('"abcdefghi\\nabc') or not large.endswith('\\n"'):
+        return 6
+    if json_string("abcd", 6) != '"abcd"' or json_string("abcd", 5) != "":
+        return 7
+    if json_array(["1", "2"], 5) != "[1,2]" or json_array(["1", "2"], 4) != "" or json_array([]) != "[]":
+        return 8
     print("HTTP JSON checks passed")
     return 0
 

@@ -20,34 +20,42 @@ class JsonField:
 
 def json_string(value: str, max_bytes: int = 1048576) -> str:
     """Return a JSON string or an empty string when the budget is exceeded."""
-    result: str = '"'
+    # Appending to one string copies it every time, which is quadratic: collect
+    # small chunks and join them once.
+    chunks: list[str] = []
+    pieces: list[str] = ['"']
+    size: int = 1
     for char in value:
         code: int = ord(char)
+        piece: str = char
         if char == '"':
-            result += '\\"'
+            piece = '\\"'
         elif char == "\\":
-            result += "\\\\"
+            piece = "\\\\"
         elif char == "\b":
-            result += "\\b"
+            piece = "\\b"
         elif char == "\f":
-            result += "\\f"
+            piece = "\\f"
         elif char == "\n":
-            result += "\\n"
+            piece = "\\n"
         elif char == "\r":
-            result += "\\r"
+            piece = "\\r"
         elif char == "\t":
-            result += "\\t"
+            piece = "\\t"
         elif code < 32:
-            result += "\\u00" + _hex(code // 16) + _hex(code % 16)
-        else:
-            result += char
-        if len(result) > max_bytes:
+            piece = "\\u00" + _hex(code // 16) + _hex(code % 16)
+        pieces.append(piece)
+        size += len(piece)
+        if size > max_bytes:
             return ""
-    result += '"'
-    if len(result) > max_bytes:
+        if len(pieces) >= 1024:
+            chunks.append("".join(pieces))
+            pieces = []
+    if size + 1 > max_bytes:
         return ""
-    return result
-
+    pieces.append('"')
+    chunks.append("".join(pieces))
+    return "".join(chunks)
 
 def json_int(value: int) -> str:
     """Encode a signed integer JSON token."""
@@ -66,40 +74,36 @@ def json_null() -> str:
 
 def json_array(values: list[str], max_bytes: int = 1048576) -> str:
     """Compose pre-encoded JSON tokens into a bounded array."""
-    result: str = "["
+    size: int = 2
     for index in range(len(values)):
         token: str = values[index]
         if token == "":
             return ""
-        if index > 0:
-            result += ","
-        result += token
-        if len(result) > max_bytes:
+        size += len(token) + (1 if index > 0 else 0)
+        if size > max_bytes:
             return ""
-    result += "]"
-    return result if len(result) <= max_bytes else ""
+    return "[" + ",".join(values) + "]" if size <= max_bytes else ""
 
 
 def json_object(fields: list[JsonField], max_bytes: int = 1048576) -> str:
     """Compose unique named fields into a bounded JSON object."""
-    result: str = "{"
-    names: list[str] = []
+    rows: list[str] = []
+    names: dict[str, bool] = {}
+    size: int = 2
     for index in range(len(fields)):
         field: JsonField = fields[index]
         if field.name in names or field.value == "":
             return ""
-        names.append(field.name)
+        names[field.name] = True
         key: str = json_string(field.name, max_bytes)
         if key == "":
             return ""
-        if index > 0:
-            result += ","
-        result += key + ":" + field.value
-        if len(result) > max_bytes:
+        row: str = key + ":" + field.value
+        size += len(row) + (1 if index > 0 else 0)
+        if size > max_bytes:
             return ""
-    result += "}"
-    return result if len(result) <= max_bytes else ""
-
+        rows.append(row)
+    return "{" + ",".join(rows) + "}" if size <= max_bytes else ""
 
 def _hex(value: int) -> str:
     """Return one lower-case hexadecimal digit."""
